@@ -4,7 +4,7 @@ This guide covers how to deploy AquaSense to various hosting platforms.
 
 ## Prerequisites
 
-- Node.js 18+ installed
+- Node.js 20.19+ installed (or 22.12+ — the repo's `.nvmrc` pins Node 22)
 - pnpm installed (`npm install -g pnpm`)
 - A free API key (see `api.md`)
 
@@ -37,6 +37,18 @@ This guide covers how to deploy AquaSense to various hosting platforms.
 
 Vercel auto-detects Vite and deploys. Your app is live at `your-project.vercel.app`.
 
+### SPA routing on Vercel
+
+Vercel does not fall back to `index.html` for client-side routes, so opening
+`your-project.vercel.app/analytics` directly returns a 404. Create
+`artifacts/aquasense/vercel.json`:
+
+```json
+{
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+}
+```
+
 ### Custom Domain
 
 1. Go to your project → **Settings → Domains**
@@ -63,11 +75,13 @@ Vercel auto-detects Vite and deploys. Your app is live at `your-project.vercel.a
    - **Publish directory:** `dist/public`
 
 6. No environment variables are required — same as Vercel, static hosting uses
-   the in-app key dialog (browser-localStorage) for AI features.
+   the in-app key dialog (browser-localStorage) for AI features. Netlify needs
+   the redirect below for deep links such as `/analytics` (Cloudflare Pages and
+   Cloudflare Workers handle SPA routing natively).
 
 7. Click **Deploy site**
 
-### netlify.toml (Optional)
+### netlify.toml (recommended)
 
 Create `artifacts/aquasense/netlify.toml`:
 
@@ -96,11 +110,28 @@ Create `artifacts/aquasense/netlify.toml`:
 
 4. Select your repository
 
-5. Configure:
-   - **Build command:** `cd artifacts/aquasense && pnpm install && pnpm build`
+5. Configure (leave **Root directory** empty / repo root):
+   - **Framework preset:** None
+   - **Build command:** `pnpm build`
    - **Build output directory:** `artifacts/aquasense/dist/public`
 
+   The root `build` script already builds the `artifacts/aquasense` workspace.
+   Deep links (`/analytics`, `/alerts`, …) work without extra config: Pages
+   serves `index.html` for any path that does not match a file (its native SPA
+   behavior — the build has no top-level `404.html`).
+
 6. Click **Save and Deploy**
+
+### If the Pages build fails
+
+Check the build log (Deployments → the failed build). The usual culprits:
+
+| Error in log | Fix |
+| --- | --- |
+| `Vite requires Node.js version 20.19+ or 22.12+` | Add environment variable `NODE_VERSION = 22` (Settings → Environment variables), or keep the repo's `.nvmrc` (pins Node 22). |
+| `Build output directory ... not found` / deployed site is blank | Set the output directory to exactly `artifacts/aquasense/dist/public`. A Vite preset default of `dist` is wrong here. |
+| `Cannot find matching keyid` / Corepack error for pnpm | Add `PNPM_VERSION = 11.5.1` (matches the `packageManager` field), or enable Corepack in the build image. |
+| `ERR_PNPM_...` lockfile/catalog errors | The build image's pnpm is too old (`catalog:` needs pnpm ≥ 9.5); set `PNPM_VERSION = 11.5.1`. |
 
 **Note:** Deploying through the Pages dashboard is static hosting: the app runs
 fine, but `/api/chat` and `/api/readings` do not exist, so AI features use the
@@ -139,7 +170,7 @@ and injects it into upstream AI requests.
 Create this at the project root:
 
 ```dockerfile
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 RUN corepack enable && corepack prepare pnpm@latest --activate
 WORKDIR /app
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
@@ -196,8 +227,8 @@ cd artifacts/aquasense
 pnpm install
 pnpm build
 
-# Serve with any static server
-npx serve dist/public
+# Serve with any static server (-s = SPA fallback)
+npx serve -s dist/public
 # or
 npx vite preview
 ```
@@ -228,10 +259,12 @@ export VITE_AI_MODEL=google/gemini-2.5-flash:free
    "deploy:gh": "gh-pages -d dist/public"
    ```
 
-3. Build and deploy:
+3. Build and deploy (the `cp` gives GitHub Pages an SPA fallback — it has no
+   rewrite support, so it serves `404.html` for unknown paths):
    ```bash
    cd artifacts/aquasense
    pnpm build
+   cp dist/public/index.html dist/public/404.html
    pnpm deploy:gh
    ```
 

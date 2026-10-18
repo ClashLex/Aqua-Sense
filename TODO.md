@@ -1,6 +1,6 @@
 # AquaSense 2.0 — TODO
 
-_Analysis date: 2026-10-18 · fixes applied 2026-10-18 · branch `main` @ `20e466f`_
+_Analysis date: 2026-10-18 · fixes applied 2026-10-18 · deploy hardening applied 2026-10-18 · branch `main`_
 
 Legend: `[x]` done · `[ ]` open. Priority: **P0** security/correctness → **P1** reliability/DX → **P2** product gaps.
 
@@ -34,6 +34,16 @@ Legend: `[x]` done · `[ ]` open. Priority: **P0** security/correctness → **P1
 - [x] **Readings polling runs forever on dead endpoints.** `fetchRealData` now checks `res.ok` + `content-type: application/json`, validates array payloads, backs off exponentially (3 s → 60 s) on failure, and cancels the timer on unmount.
 - [ ] **Worker persistence is per-isolate in-memory** (`latestReadings` Map — acknowledged in a comment). Readings vanish on isolate recycling and only the latest per sensor is kept. If the IoT ingest path is real, persist to KV/D1 and expose history; otherwise state the demo limitation prominently in the UI/docs.
 - [ ] **Offline-sensor UX.** `buildSnapshot` forces status `SAFE` while a sensor is offline, its history freezes, but charts/timestamps keep advancing. Consider "last known value + offline" treatment, a freeze marker on the chart, and (product decision) auto-clearing stale active alerts for the offline node — auto-resolve currently intentionally skips offline sensors.
+
+## Deployment hardening (Cloudflare Pages / Workers build failure)
+
+- [x] **Pin the Node version.** `.nvmrc` (`22`) added; `engines.node = ">=20.19.0"` added to the root and app `package.json` (Vite 7 requires 20.19+/22.12+; older Pages build images fail without one of these).
+- [x] **Document exact Pages settings + failure triage.** `walkthrough.md` now lists: framework preset `None`, root dir = repo root, build command `pnpm build`, output dir `artifacts/aquasense/dist/public`, plus a table mapping common build-log errors to fixes (`NODE_VERSION=22`, `PNPM_VERSION=11.5.1`, wrong output directory).
+- [x] **No `_redirects` SPA hack.** Pages serves `index.html` for unmatched paths natively (the build has no top-level `404.html`), and the Worker uses `assets.not_found_handling: "single-page-application"`. A broad `/* /index.html 200` rule is intentionally *not* shipped: Cloudflare docs state redirects are followed even when an asset matches, so it can shadow hashed JS/CSS.
+- [x] **Worker routing hardened.** `run_worker_first: ["/api/*"]` so API requests always reach the Worker; unknown `/api/*` paths now return JSON 404 instead of falling through to the SPA HTML fallback.
+- [x] **Deep-link guidance fixed for hosts that need rewrites:** Vercel (`vercel.json` rewrites), Netlify (`netlify.toml` redirect), GitHub Pages (`cp index.html 404.html`), self-host (`npx serve -s`, nginx `try_files` already correct).
+- [x] **Linux case-sensitivity audit.** Scripted check of every relative/`@/` import against on-disk case: all 86 source files clean (Windows-only case mismatches would fail the Linux Pages build).
+- [ ] **Push the deploy fixes** (`.nvmrc`, `engines`, `wrangler.jsonc`, `src/worker.ts`, docs) and re-run the Pages build.
 
 ## P2 — Product gaps vs PRD & polish
 

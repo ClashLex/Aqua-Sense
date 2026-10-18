@@ -135,6 +135,13 @@ export default {
       }
     }
 
+    // Any other /api/* path is not a known endpoint. Answer with JSON so that
+    // API clients never receive the SPA's index.html (the static-asset layer
+    // rewrites unknown paths to index.html).
+    if (url.pathname.startsWith("/api/")) {
+      return json({ error: "Not found" }, 404, READINGS_CORS);
+    }
+
     // Default fallback to static assets served by Cloudflare Pages/Workers Assets
     return env.ASSETS.fetch(request);
   },

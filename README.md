@@ -42,7 +42,7 @@ AquaSense is a real-time smart water quality monitoring platform that uses IoT s
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 20.19+ (or 22.12+ — the repo's `.nvmrc` pins Node 22)
 - pnpm (`npm install -g pnpm`)
 
 ### Installation

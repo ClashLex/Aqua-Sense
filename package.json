@@ -11,6 +11,9 @@
     "deploy:cf": "pnpm build && npx wrangler deploy --secrets-file artifacts/aquasense/.env"
   },
   "private": true,
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "devDependencies": {
     "typescript": "~5.9.2",
     "prettier": "^3.8.1"
