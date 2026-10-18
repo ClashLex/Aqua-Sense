@@ -7,21 +7,8 @@ import { AnomalyBanner } from "../components/AnomalyBanner";
 import { SensorMap } from "../components/SensorMap";
 import { WaterQualityGauge } from "../components/WaterQualityGauge";
 import { useSensorData, SENSORS, SensorName } from "../hooks/useSensorData";
-import { MetricType, StatusType } from "../utils/thresholds";
-import type { SensorSnapshot } from "../hooks/useSensorData";
-
-const METRICS: MetricType[] = ["pH", "Turbidity", "Temperature", "DO", "TDS"];
-const WEIGHTS: Record<MetricType, number> = { pH: 25, Turbidity: 20, Temperature: 15, DO: 25, TDS: 15 };
-
-function calcScore(snap: SensorSnapshot): number {
-  if (snap.offline) return 0;
-  let score = 0;
-  for (const m of METRICS) {
-    const s: StatusType = snap[m].status;
-    score += s === "SAFE" ? WEIGHTS[m] : s === "WARNING" ? WEIGHTS[m] * 0.4 : 0;
-  }
-  return Math.round(score);
-}
+import { METRICS } from "../utils/sensorModels";
+import { scoreSnapshot } from "../utils/score";
 
 export function Dashboard() {
   const {
@@ -34,7 +21,7 @@ export function Dashboard() {
   const snap = currentReadings[displaySensor];
   const hist = history[displaySensor];
   const isDisplayOffline = snap.offline;
-  const score = calcScore(snap);
+  const score = scoreSnapshot(snap);
 
   const [nowMs, setNowMs] = useState(Date.now());
   useEffect(() => {

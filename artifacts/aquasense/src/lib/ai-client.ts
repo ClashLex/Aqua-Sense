@@ -1,6 +1,10 @@
 const API_BASE = import.meta.env.VITE_AI_BASE_URL || "https://openrouter.ai/api/v1";
-const API_KEY = import.meta.env.VITE_AI_API_KEY || "";
 const MODEL = import.meta.env.VITE_AI_MODEL || "google/gemini-2.5-flash:free";
+
+// NOTE: no API key is ever read from the build environment here. The server
+// (Vite dev middleware / Cloudflare Worker) holds the key and proxies
+// /api/chat. Users on static hosting can supply their own key via the UI,
+// which is stored in localStorage and used for direct browser calls.
 
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
@@ -13,9 +17,11 @@ export interface StreamCallbacks {
   onError: (error: Error) => void;
 }
 
+const CUSTOM_KEY_STORAGE = "aquasense-custom-api-key";
+
 export function getCustomApiKey(): string {
   try {
-    return localStorage.getItem("aquasense-custom-api-key") || "";
+    return localStorage.getItem(CUSTOM_KEY_STORAGE) || "";
   } catch {
     return "";
   }
@@ -24,17 +30,57 @@ export function getCustomApiKey(): string {
 export function setCustomApiKey(key: string) {
   try {
     if (key) {
-      localStorage.setItem("aquasense-custom-api-key", key);
+      localStorage.setItem(CUSTOM_KEY_STORAGE, key);
     } else {
-      localStorage.removeItem("aquasense-custom-api-key");
+      localStorage.removeItem(CUSTOM_KEY_STORAGE);
     }
   } catch {
     // ignore
   }
 }
 
+// ─── Backend availability ────────────────────────────────────────────────────
+//
+// Whether /api/chat exists depends on the deployment: it is always present in
+// dev (Vite middleware) and on Cloudflare (Worker), but missing on plain static
+// hosting. Probe once per page load so the UI can offer the custom-key setup
+// instead of failing every request with a 404.
+
+type BackendStatus = "unknown" | "available" | "missing";
+
+let backendStatus: BackendStatus = import.meta.env.DEV ? "available" : "unknown";
+let backendProbe: Promise<BackendStatus> | null = null;
+
+async function probeBackend(): Promise<BackendStatus> {
+  if (backendStatus !== "unknown") return backendStatus;
+  if (!backendProbe) {
+    backendProbe = (async () => {
+      try {
+        const response = await fetch("/api/chat", { method: "GET" });
+        const contentType = response.headers.get("content-type") || "";
+        // The Worker and dev middleware answer non-POST requests with 405;
+        // a static host answers 404 or an HTML fallback page (SPA rewrites).
+        const exists = response.status !== 404 && !contentType.includes("text/html");
+        backendStatus = exists ? "available" : "missing";
+      } catch {
+        backendStatus = "missing";
+      }
+      return backendStatus;
+    })();
+    return backendProbe;
+  }
+  return backendProbe;
+}
+
 export function isAIConfigured(): boolean {
-  return import.meta.env.PROD || API_KEY.length > 0 || getCustomApiKey().length > 0;
+  return getCustomApiKey().length > 0 || backendStatus !== "missing";
+}
+
+/** Probes the proxy once per page load and reports whether AI chat can run. */
+export async function ensureAIBackendChecked(): Promise<boolean> {
+  if (getCustomApiKey().length > 0) return true;
+  await probeBackend();
+  return isAIConfigured();
 }
 
 export function getAIModel(): string {
@@ -46,14 +92,39 @@ export function getAIProvider(): string {
   return "Custom";
 }
 
+/** True when an error means the user should (re)configure an API key. */
+export function isKeySetupError(message: string): boolean {
+  if (/api key|not configured|not available|unauthorized/i.test(message)) return true;
+  return /API error (401|403|404|500)/.test(message);
+}
+
+// ─── Streaming chat ──────────────────────────────────────────────────────────
+
+function describeApiError(status: number, body: string): string {
+  let detail = "";
+  try {
+    const parsed = JSON.parse(body);
+    if (parsed && typeof parsed.error === "string") detail = parsed.error;
+    else if (parsed && typeof parsed.message === "string") detail = parsed.message;
+  } catch {
+    detail = body.trim().slice(0, 200);
+  }
+  if (!detail) {
+    detail =
+      status === 404
+        ? "AI backend not available on this deployment."
+        : "The AI provider rejected the request.";
+  }
+  return `API error ${status}: ${detail}`;
+}
+
 export async function streamChat(
   messages: ChatMessage[],
   callbacks: StreamCallbacks,
   signal?: AbortSignal,
 ): Promise<void> {
   const customKey = getCustomApiKey();
-  const activeKey = API_KEY || customKey;
-  const isDirect = activeKey.length > 0;
+  const isDirect = customKey.length > 0;
   const endpoint = isDirect ? `${API_BASE}/chat/completions` : "/api/chat";
 
   const headers: Record<string, string> = {
@@ -61,38 +132,38 @@ export async function streamChat(
   };
 
   if (isDirect) {
-    headers["Authorization"] = `Bearer ${activeKey}`;
+    headers["Authorization"] = `Bearer ${customKey}`;
   }
-
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      model: MODEL,
-      messages,
-      stream: true,
-      max_tokens: 1024,
-      temperature: 0.7,
-    }),
-    signal,
-  });
-
-  if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    callbacks.onError(new Error(`API error ${response.status}: ${text || response.statusText}`));
-    return;
-  }
-
-  const reader = response.body?.getReader();
-  if (!reader) {
-    callbacks.onError(new Error("No response body"));
-    return;
-  }
-
-  const decoder = new TextDecoder();
-  let buffer = "";
 
   try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: MODEL,
+        messages,
+        stream: true,
+        max_tokens: 1024,
+        temperature: 0.7,
+      }),
+      signal,
+    });
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      callbacks.onError(new Error(describeApiError(response.status, text)));
+      return;
+    }
+
+    const reader = response.body?.getReader();
+    if (!reader) {
+      callbacks.onError(new Error("No response body"));
+      return;
+    }
+
+    const decoder = new TextDecoder();
+    let buffer = "";
+
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -125,6 +196,8 @@ export async function streamChat(
   }
 }
 
+// ─── Prompt building ─────────────────────────────────────────────────────────
+
 export function buildSensorContext(
   currentReadings: Record<string, { pH: { value: number; status: string }; Turbidity: { value: number; status: string }; Temperature: { value: number; status: string }; DO: { value: number; status: string }; TDS: { value: number; status: string }; offline: boolean }>,
   score: number,
@@ -144,7 +217,7 @@ export function buildSensorContext(
         `TDS ${snap.TDS.value} ppm (${snap.TDS.status})`,
     );
   }
-  lines.push(`Overall Water Quality Score: ${score}/100`);
+  lines.push(`Overall Water Quality Score: ${score}/100 (average across online sensors)`);
   return lines.join("\n");
 }
 

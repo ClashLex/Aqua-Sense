@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -12,6 +12,17 @@ import {
 import { useSensorData, SENSORS, SensorName } from "../hooks/useSensorData";
 import { MetricType } from "../utils/thresholds";
 import { predictNext } from "../utils/linearRegression";
+import { METRICS } from "../utils/sensorModels";
+import { scoreInfo, scoreSnapshot } from "../utils/score";
+import {
+  bucketCount,
+  forecastBuckets,
+  generateHistory,
+  RANGE_CONFIG,
+  TIME_RANGES,
+  type SeriesRecord,
+  type TimeRange,
+} from "../utils/syntheticHistory";
 import { useTheme } from "../contexts/ThemeContext";
 
 // ── Palette (matches RealTimeChart) ─────────────────────────────────────────
@@ -36,31 +47,20 @@ const METRIC_ICONS: Record<MetricType, React.ElementType> = {
   pH: FlaskConical, Turbidity: Waves, Temperature: Thermometer, DO: Wind, TDS: Filter,
 };
 
-const METRICS: MetricType[] = ["pH", "Turbidity", "Temperature", "DO", "TDS"];
-
 const SEV_COLORS: Record<string, string> = {
   CRITICAL: "#dc2626", HIGH: "#ea580c", MEDIUM: "#d97706", LOW: "#16a34a",
 };
 
-const TIME_RANGES = ["1h", "6h", "24h", "7d"] as const;
-type TimeRange = typeof TIME_RANGES[number];
+// ── Duration formatting ──────────────────────────────────────────────────────
 
-// ── Score helpers ────────────────────────────────────────────────────────────
-
-function calcScore(snap: Record<MetricType, { status: string }>): number {
-  const w: Record<MetricType, number> = { pH: 25, Turbidity: 20, Temperature: 15, DO: 25, TDS: 15 };
-  let s = 0;
-  for (const m of METRICS) {
-    s += snap[m].status === "SAFE" ? w[m] : snap[m].status === "WARNING" ? w[m] * 0.5 : 0;
-  }
-  return Math.round(s);
-}
-
-function scoreInfo(s: number): { label: string; color: string } {
-  if (s >= 80) return { label: "Excellent", color: "#16a34a" };
-  if (s >= 50) return { label: "Good",      color: "#d97706" };
-  if (s >= 25) return { label: "Poor",      color: "#ea580c" };
-  return               { label: "Critical", color: "#dc2626" };
+function formatDuration(ms: number): string {
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 90) return `${seconds}s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 90) return `${minutes}m`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours}h`;
+  return `${Math.round(hours / 24)}d`;
 }
 
 // ── Minimal SVG arc gauge ────────────────────────────────────────────────────
@@ -176,10 +176,26 @@ function generateReport(
 
 // ── Custom Tooltip ────────────────────────────────────────────────────────────
 
-function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: { dataKey: string; value: number; color: string }[]; label?: number }) {
+function ChartTooltip({
+  active, payload, label, actualCount, bucketMs,
+}: {
+  active?: boolean;
+  payload?: { dataKey: string; value: number; color: string }[];
+  label?: number;
+  actualCount: number;
+  bucketMs: number;
+}) {
   if (!active || !payload?.length) return null;
   const visible = payload.filter((p) => p.dataKey !== "pred" && p.value != null);
   if (!visible.length) return null;
+
+  const index = Number(label);
+  const timeLabel =
+    index >= actualCount
+      ? `Forecast +${formatDuration((index - actualCount + 1) * bucketMs)}`
+      : index === actualCount - 1
+        ? "Now"
+        : `T-${formatDuration((actualCount - 1 - index) * bucketMs)} ago`;
 
   return (
     <div
@@ -193,7 +209,7 @@ function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: 
       }}
     >
       <p style={{ fontSize: 10, fontFamily: "DM Mono", fontWeight: 700, color: "var(--app-text-3)", marginBottom: 8 }}>
-        T-{(60 - Number(label)) * 3}s ago
+        {timeLabel}
       </p>
       {visible.map((entry) => {
         const m = entry.dataKey as MetricType;
@@ -227,7 +243,7 @@ function relativeTime(d: Date): string {
 // ── Main Component ────────────────────────────────────────────────────────────
 
 export function Analytics() {
-  const { currentReadings, history, anomalies } = useSensorData();
+  const { currentReadings, anomalies } = useSensorData();
   const { theme } = useTheme();
   const isDark = theme === "dark";
 
@@ -238,26 +254,41 @@ export function Analytics() {
   });
   const [copied, setCopied] = useState(false);
 
-  const hist   = history[sensor];
-  const snap   = currentReadings[sensor];
-  const score  = calcScore(snap);
+  const snap = currentReadings[sensor];
+  const score = scoreSnapshot(snap);
   const { color: scoreColor } = scoreInfo(score);
 
-  // Chart data: actuals
-  const PRED_STEPS = 20;
-  const actualLen  = hist.pH.length;
-  const pivot      = actualLen - 1;
-  const totalLen   = actualLen + PRED_STEPS;
+  const rangeConfig = RANGE_CONFIG[range];
+  const actualLen = bucketCount(range);
+  const forecastLen = forecastBuckets(range);
+  const pivot = actualLen - 1;
+  const totalLen = actualLen + forecastLen;
+
+  // Historical series for the selected range (deterministic per sensor/range),
+  // with the final bucket anchored to the live reading so the chart stays live.
+  const series = useMemo<SeriesRecord>(
+    () => generateHistory(sensor, actualLen, rangeConfig.bucketMs),
+    [sensor, actualLen, rangeConfig.bucketMs],
+  );
+  const liveSeries = useMemo<SeriesRecord>(() => {
+    const out = {} as SeriesRecord;
+    for (const m of METRICS) {
+      const values = [...series[m]];
+      values[values.length - 1] = snap[m].value;
+      out[m] = values;
+    }
+    return out;
+  }, [series, snap]);
 
   // Build first-visible-metric predictions for dashed line
   const predMetric = (METRICS.find((m) => visible[m]) ?? "pH") as MetricType;
-  const predValues = predictNext(hist[predMetric], PRED_STEPS);
+  const predValues = predictNext(liveSeries[predMetric], forecastLen);
 
   // Unified chart data: actual points + prediction tail
   const chartData = Array.from({ length: totalLen }, (_, i) => {
     const point: Record<string, number | null> = { t: i };
     if (i < actualLen) {
-      for (const m of METRICS) point[m] = Number(hist[m][i]?.toFixed(3) ?? 0);
+      for (const m of METRICS) point[m] = Number(liveSeries[m][i]?.toFixed(3) ?? 0);
       point.pred = null;
     } else {
       for (const m of METRICS) point[m] = null;
@@ -274,6 +305,7 @@ export function Analytics() {
 
   // Summary stats
   const activeAlerts = anomalies.filter((a) => !a.resolved).length;
+  const onlineCount = SENSORS.filter((s) => !currentReadings[s].offline).length;
   const worstMetric  = METRICS.reduce<MetricType | null>((worst, m) => {
     if (!worst) return snap[m].status !== "SAFE" ? m : null;
     const rank = (s: string) => s === "DANGER" ? 2 : s === "WARNING" ? 1 : 0;
@@ -355,7 +387,7 @@ export function Analytics() {
                 Sensor Trends
               </h2>
               <p className="text-[11px] mt-0.5 font-bold" style={{ color: "var(--app-text-3)", fontFamily: "DM Mono, monospace" }}>
-                {sensor} · {hist.pH.length} pts · 3s interval
+                {sensor} · {actualLen} buckets × {rangeConfig.bucketLabel}
               </p>
             </div>
 
@@ -425,14 +457,12 @@ export function Analytics() {
                   tickLine={false}
                   axisLine={false}
                   tickFormatter={(v) => {
-                    const ago = (60 - Number(v)) * 3;
-                    if (Number(v) >= actualLen) return "";
-                    if (ago === 0)   return "now";
-                    if (ago === 180) return "-3m";
-                    if (ago % 60 === 0) return `-${ago / 60}m`;
-                    return "";
+                    const index = Number(v);
+                    if (index >= actualLen) return "";
+                    if (index === actualLen - 1) return "now";
+                    return `-${formatDuration((actualLen - 1 - index) * rangeConfig.bucketMs)}`;
                   }}
-                  interval={9}
+                  interval={Math.max(1, Math.round(totalLen / 6))}
                   label={{
                     value: "← older                                             newer →",
                     position: "insideBottom",
@@ -450,7 +480,7 @@ export function Analytics() {
                   width={38}
                 />
 
-                <Tooltip content={<ChartTooltip />} cursor={{ stroke: isDark ? "rgba(255,255,255,0.2)" : "rgba(0,0,0,0.15)", strokeWidth: 1.5, strokeDasharray: "4 3" }} />
+                <Tooltip content={<ChartTooltip actualCount={actualLen} bucketMs={rangeConfig.bucketMs} />} cursor={{ stroke: isDark ? "rgba(255,255,255,0.2)" : "rgba(0,0,0,0.15)", strokeWidth: 1.5, strokeDasharray: "4 3" }} />
 
                 {/* NOW divider */}
                 <ReferenceLine
@@ -608,9 +638,9 @@ export function Analytics() {
               {
                 icon: Radio,
                 label: "Sensors Online",
-                value: 3,
-                color: "#16a34a",
-                valueStr: "3 / 3",
+                value: onlineCount,
+                color: onlineCount === SENSORS.length ? "#16a34a" : "#d97706",
+                valueStr: `${onlineCount} / ${SENSORS.length}`,
               },
               {
                 icon: Clock,

@@ -7,12 +7,25 @@ import {
   useState,
 } from "react";
 import { MetricType, StatusType, getStatus } from "../utils/thresholds";
-import { AnomalyEvent, checkAnomaly, resetConsecutiveCount } from "../utils/anomalyEngine";
+import {
+  AnomalyEvent,
+  AUTO_RESOLVE_SAFE_READINGS,
+  checkAnomaly,
+  resetConsecutiveCount,
+} from "../utils/anomalyEngine";
+import {
+  getBaseline,
+  METRIC_LABELS,
+  METRICS,
+  METRIC_UNITS,
+  SENSORS,
+  type SensorName,
+} from "../utils/sensorModels";
 
 // ─── Public types ────────────────────────────────────────────────────────────
 
-export const SENSORS = ["River Station A", "Treatment Plant B", "Distribution Point C"] as const;
-export type SensorName = (typeof SENSORS)[number];
+export { SENSORS } from "../utils/sensorModels";
+export type { SensorName } from "../utils/sensorModels";
 
 export interface SensorReading {
   value: number;
@@ -49,30 +62,8 @@ export interface SensorDataContextValue {
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const METRICS: MetricType[] = ["pH", "Turbidity", "Temperature", "DO", "TDS"];
-
-const UNITS: Record<MetricType, string> = {
-  pH: "",
-  Turbidity: " NTU",
-  Temperature: "°C",
-  DO: " mg/L",
-  TDS: " ppm",
-};
-
-const LABELS: Record<MetricType, string> = {
-  pH: "pH Level",
-  Turbidity: "Turbidity",
-  Temperature: "Temperature",
-  DO: "Dissolved Oxygen",
-  TDS: "TDS",
-};
-
-// Sensor-specific baseline drifts
-const BASELINE: Record<SensorName, Partial<Record<MetricType, number>>> = {
-  "River Station A":      { pH: -0.15, Turbidity: 0.8 },
-  "Treatment Plant B":    { TDS: 40, DO: 0.3 },
-  "Distribution Point C": { Temperature: 1.2, pH: 0.1 },
-};
+// (Sensors, metrics and baselines live in ../utils/sensorModels so the whole
+// app — context, score, synthetic history — shares one source of truth.)
 
 // ─── Physics state (mutable, held in a ref) ──────────────────────────────────
 
@@ -97,6 +88,14 @@ interface OfflineState {
   nextCheckIn: number;
 }
 
+interface RealReading {
+  /** Timestamp reported by the source reading (falls back to receive time). */
+  sourceTs: number;
+  /** Local receive time; readings older than 15s fall back to the simulation. */
+  receivedAt: number;
+  data: Record<string, unknown>;
+}
+
 interface PhysicsState {
   values: Record<SensorName, Record<MetricType, number>>;
   pHVel: Record<SensorName, number>;
@@ -104,14 +103,14 @@ interface PhysicsState {
   rain: RainEvent;
   offline: OfflineState;
   consecutiveCounts: Record<string, number>;
-  realReadings: Record<string, { timestamp: number; data: Record<string, number> }>;
+  safeCounts: Record<string, number>;
+  /** Set when an alert has fired; cleared only after the metric returns to SAFE. */
+  alerted: Record<string, boolean>;
+  realReadings: Record<string, RealReading>;
 }
 
-function getBaseline(sensor: SensorName, metric: MetricType): number {
-  const base: Record<MetricType, number> = {
-    pH: 7.2, Turbidity: 2.5, Temperature: 20, DO: 8, TDS: 350,
-  };
-  return base[metric] + (BASELINE[sensor][metric] ?? 0);
+function finiteNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
 function initPhysics(): PhysicsState {
@@ -134,6 +133,8 @@ function initPhysics(): PhysicsState {
     rain: { phase: "idle", bonus: 0, peakBonus: 0, ticksLeft: 0, nextIn: 20 + Math.floor(Math.random() * 20) },
     offline: { sensor: null, ticksLeft: 0, nextCheckIn: 60 + Math.floor(Math.random() * 30) },
     consecutiveCounts: {},
+    safeCounts: {},
+    alerted: {},
     realReadings: {},
   };
 }
@@ -222,23 +223,29 @@ function updateSensorPhysics(phys: PhysicsState, s: SensorName): void {
   
   // ── Real Data Override ───────────────────────────────────────────────────
   const real = phys.realReadings[s];
-  if (real && Date.now() - real.timestamp < 15000) {
-    v.pH = real.data.pH ?? v.pH;
-    v.Turbidity = real.data.turbidity ?? v.Turbidity;
-    v.Temperature = real.data.temperature ?? v.Temperature;
-    v.DO = real.data.do ?? v.DO;
-    v.TDS = real.data.tds ?? v.TDS;
-    
+  if (real && Date.now() - real.receivedAt < 15000) {
+    // Only accept finite numbers; malformed payloads must never poison the
+    // simulation state (NaN would propagate into history, scores and charts).
+    const pH = finiteNumber(real.data.pH);
+    const turbidity = finiteNumber(real.data.turbidity);
+    const temperature = finiteNumber(real.data.temperature);
+    const dissolvedOxygen = finiteNumber(real.data.do);
+    const tds = finiteNumber(real.data.tds);
+
+    if (pH !== undefined) v.pH = pH;
+    if (turbidity !== undefined) v.Turbidity = turbidity;
+    if (temperature !== undefined) v.Temperature = temperature;
+    if (dissolvedOxygen !== undefined) v.DO = dissolvedOxygen;
+    if (tds !== undefined) v.TDS = tds;
+
     phys.acidSpike[s].active = false;
     phys.acidSpike[s].recovering = false;
     phys.pHVel[s] = 0;
     return;
   }
 
-  const drift = BASELINE[s];
-
   // ── pH: velocity-based slow drift ──────────────────────────────────────
-  const pHBase = 7.2 + (drift.pH ?? 0);
+  const pHBase = getBaseline(s, "pH");
   const spike = phys.acidSpike[s];
 
   if (!spike.active) {
@@ -279,20 +286,20 @@ function updateSensorPhysics(phys: PhysicsState, s: SensorName): void {
   v.pH = Math.max(3.5, Math.min(10.5, v.pH));
 
   // ── Temperature: slow random walk ──────────────────────────────────────
-  const tempBase = 20 + (drift.Temperature ?? 0);
+  const tempBase = getBaseline(s, "Temperature");
   v.Temperature += (Math.random() - 0.5) * 0.25;
   v.Temperature = v.Temperature * 0.975 + tempBase * 0.025;
   v.Temperature = Math.max(8, Math.min(40, v.Temperature));
 
   // ── DO: inversely correlated with temperature ──────────────────────────
   // Henry's law: DO saturation decreases ~0.2 mg/L per °C rise
-  const doSetpoint = (8 + (drift.DO ?? 0)) - 0.20 * (v.Temperature - 20);
+  const doSetpoint = getBaseline(s, "DO") - 0.20 * (v.Temperature - 20);
   v.DO += (Math.random() - 0.5) * 0.10;
   v.DO = v.DO * 0.88 + doSetpoint * 0.12; // stronger pull toward correlated setpoint
   v.DO = Math.max(0.5, Math.min(14, v.DO));
 
   // ── Turbidity: driven by rain event ────────────────────────────────────
-  const turbBase = 2.5 + (drift.Turbidity ?? 0);
+  const turbBase = getBaseline(s, "Turbidity");
   // River station gets hit harder by rain
   const sensorRainMultiplier = s === "River Station A" ? 1.4 : s === "Treatment Plant B" ? 0.7 : 1.0;
   const turbTarget = turbBase + phys.rain.bonus * sensorRainMultiplier;
@@ -308,7 +315,7 @@ function updateSensorPhysics(phys: PhysicsState, s: SensorName): void {
   v.Turbidity = Math.max(0.1, v.Turbidity);
 
   // ── TDS: slow walk + positive correlation with rain ────────────────────
-  const tdsBase = 350 + (drift.TDS ?? 0);
+  const tdsBase = getBaseline(s, "TDS");
   const tdsPush = phys.rain.bonus * 22; // rain washes minerals into water
   v.TDS += (Math.random() - 0.5) * 7;
   v.TDS = v.TDS * 0.93 + (tdsBase + tdsPush) * 0.07;
@@ -327,8 +334,8 @@ function buildSnapshot(
     snap[m] = {
       value,
       status: offline ? "SAFE" : getStatus(m, value),
-      unit: UNITS[m],
-      label: LABELS[m],
+      unit: METRIC_UNITS[m],
+      label: METRIC_LABELS[m],
     };
   }
   return snap as SensorSnapshot;
@@ -416,9 +423,42 @@ export function SensorDataProvider({ children }: { children: React.ReactNode }) 
         } else {
           // Check for anomalies
           for (const m of METRICS) {
-            const anomaly = checkAnomaly(s, m, phys.values[s][m], anomalies, phys.consecutiveCounts);
+            const anomaly = checkAnomaly(
+              s,
+              m,
+              phys.values[s][m],
+              anomalies,
+              phys.consecutiveCounts,
+              phys.alerted,
+            );
             if (anomaly) anomalies.push(anomaly);
           }
+        }
+      }
+
+      // 4b. Auto-resolve alerts once a metric has stayed SAFE for a few readings
+      for (let i = 0; i < anomalies.length; i++) {
+        const anomaly = anomalies[i];
+        if (anomaly.resolved) continue;
+        if (!(SENSORS as readonly string[]).includes(anomaly.sensor)) continue;
+
+        const sensorName = anomaly.sensor as SensorName;
+        const key = `${anomaly.sensor}-${anomaly.metric}`;
+
+        if (phys.offline.sensor === sensorName) {
+          // No fresh data — keep the alert as-is until the sensor is back.
+          phys.safeCounts[key] = 0;
+          continue;
+        }
+
+        const status = getStatus(anomaly.metric, phys.values[sensorName][anomaly.metric]);
+        if (status === "SAFE") {
+          phys.safeCounts[key] = (phys.safeCounts[key] ?? 0) + 1;
+          if (phys.safeCounts[key] >= AUTO_RESOLVE_SAFE_READINGS) {
+            anomalies[i] = { ...anomaly, resolved: true, resolvedAt: new Date() };
+          }
+        } else {
+          phys.safeCounts[key] = 0;
         }
       }
 
@@ -443,37 +483,64 @@ export function SensorDataProvider({ children }: { children: React.ReactNode }) 
     return () => clearInterval(id);
   }, [tick]);
 
+  // Poll for real readings pushed to /api/readings. Backs off (up to 60s) when
+  // the endpoint is unavailable, e.g. static hosting without the Worker proxy.
   useEffect(() => {
-    const fetchRealData = async () => {
-      try {
-        const res = await fetch("/api/readings");
-        if (!res.ok) return;
-        const data = await res.json() as any[];
-        
-        const now = Date.now();
-        for (const item of data) {
-          if (item.sensor && SENSORS.includes(item.sensor as any)) {
-            const existing = physRef.current.realReadings[item.sensor];
-            const itemTs = item.received_at ? new Date(item.received_at).getTime() : now;
-            
-            // Only update if we haven't seen this reading before
-            if (!existing || itemTs > existing.data._ts) {
-              item._ts = itemTs;
-              physRef.current.realReadings[item.sensor] = {
-                timestamp: now, // Local time when received (used for the 15s expiration)
-                data: item
-              };
-            }
-          }
+    let cancelled = false;
+    let timer: number | undefined;
+    let failures = 0;
+
+    const applyReadings = (data: unknown[]) => {
+      const now = Date.now();
+      for (const raw of data) {
+        if (typeof raw !== "object" || raw === null) continue;
+        const item = raw as Record<string, unknown>;
+        const sensorName = item.sensor;
+        if (typeof sensorName !== "string" || !(SENSORS as readonly string[]).includes(sensorName)) {
+          continue;
         }
-      } catch (e) {
-        // fail silently if no API
+
+        const parsedTs = typeof item.received_at === "string" ? Date.parse(item.received_at) : NaN;
+        const sourceTs = Number.isFinite(parsedTs) ? parsedTs : now;
+
+        const existing = physRef.current.realReadings[sensorName];
+        if (existing && sourceTs <= existing.sourceTs) continue; // stale reading
+
+        physRef.current.realReadings[sensorName] = { sourceTs, receivedAt: now, data: item };
       }
     };
-    
+
+    const fetchRealData = async () => {
+      let nextDelay = 3000;
+      try {
+        const res = await fetch("/api/readings", { headers: { Accept: "application/json" } });
+        const contentType = res.headers.get("content-type") || "";
+        if (res.ok && contentType.includes("application/json")) {
+          const data = (await res.json()) as unknown;
+          if (Array.isArray(data)) {
+            failures = 0;
+            applyReadings(data);
+          } else {
+            failures++;
+          }
+        } else {
+          failures++;
+        }
+      } catch {
+        failures++; // endpoint missing or offline — retry with backoff
+      }
+
+      if (failures > 0) {
+        nextDelay = Math.min(3000 * 2 ** Math.min(failures, 5), 60_000);
+      }
+      if (!cancelled) timer = window.setTimeout(fetchRealData, nextDelay);
+    };
+
     fetchRealData();
-    const id = setInterval(fetchRealData, 3000);
-    return () => clearInterval(id);
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
   }, []);
 
   const acknowledgeAnomaly = useCallback((id: string) => {

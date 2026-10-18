@@ -1,13 +1,15 @@
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Send, Bot, User, Loader2, Trash2 } from "lucide-react";
-import { useSensorData, SENSORS } from "../hooks/useSensorData";
-import { MetricType } from "../utils/thresholds";
+import { useSensorData } from "../hooks/useSensorData";
+import { overallScore } from "../utils/score";
 import {
   streamChat,
   buildSensorContext,
   buildSystemPrompt,
+  ensureAIBackendChecked,
   isAIConfigured,
+  isKeySetupError,
   getAIModel,
   getAIProvider,
   ChatMessage,
@@ -21,8 +23,6 @@ interface Message {
   content: string;
   timestamp: Date;
 }
-
-const METRICS: MetricType[] = ["pH", "Turbidity", "Temperature", "DO", "TDS"];
 
 const QUICK_PROMPTS = [
   "Is this water safe to drink?",
@@ -56,19 +56,6 @@ function saveHistory(messages: Message[]) {
   }
 }
 
-function calcScore(
-  snap: { pH: { value: number; status: string }; Turbidity: { value: number; status: string }; Temperature: { value: number; status: string }; DO: { value: number; status: string }; TDS: { value: number; status: string }; offline: boolean },
-): number {
-  if (snap.offline) return 0;
-  const weights: Record<MetricType, number> = { pH: 25, Turbidity: 20, Temperature: 15, DO: 25, TDS: 15 };
-  let score = 0;
-  for (const m of METRICS) {
-    const s = snap[m].status;
-    score += s === "SAFE" ? weights[m] : s === "WARNING" ? weights[m] * 0.4 : 0;
-  }
-  return Math.round(score);
-}
-
 export function Assistant() {
   const { currentReadings } = useSensorData();
   const [messages, setMessages] = useState<Message[]>(loadHistory);
@@ -76,9 +63,21 @@ export function Assistant() {
   const [streaming, setStreaming] = useState(false);
   const [showKeyConfig, setShowKeyConfig] = useState(false);
   const [customKeyInput, setCustomKeyInput] = useState(getCustomApiKey);
+  const [configured, setConfigured] = useState(isAIConfigured);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Detect static hosting without an /api/chat proxy and offer the key setup.
+  useEffect(() => {
+    let mounted = true;
+    ensureAIBackendChecked().then((ok) => {
+      if (mounted) setConfigured(ok);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     saveHistory(messages);
@@ -89,8 +88,6 @@ export function Assistant() {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages]);
-
-  const configured = isAIConfigured();
 
   const handleSend = async (text?: string) => {
     const question = (text || input).trim();
@@ -108,10 +105,7 @@ export function Assistant() {
     setStreaming(true);
 
     const sensorSnap = currentReadings;
-    const scoreCalc = Object.values(sensorSnap)[0]
-      ? calcScore(Object.values(sensorSnap)[0])
-      : 0;
-    const ctx = buildSensorContext(sensorSnap, scoreCalc);
+    const ctx = buildSensorContext(sensorSnap, overallScore(sensorSnap));
     const systemPrompt = buildSystemPrompt(ctx);
 
     const apiMessages: ChatMessage[] = [
@@ -159,7 +153,7 @@ export function Assistant() {
           );
           setStreaming(false);
           abortRef.current = null;
-          if (err.message.includes("API key") || err.message.includes("500")) {
+          if (isKeySetupError(err.message)) {
             setShowKeyConfig(true);
           }
         },      },
@@ -253,6 +247,7 @@ export function Assistant() {
               onClick={() => {
                 setCustomApiKey(customKeyInput);
                 setShowKeyConfig(false);
+                setConfigured(true);
               }}
               className="px-4 py-2 rounded-md text-[11px] font-extrabold uppercase border-2 border-black dark:border-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] cursor-pointer"
               style={{ background: "#2563eb", color: "#fff" }}
@@ -297,7 +292,7 @@ export function Assistant() {
             style={{ background: "var(--app-surface-2)", color: "var(--app-text-2)" }}
           >
 {`VITE_AI_BASE_URL=https://openrouter.ai/api/v1
-VITE_AI_API_KEY=sk-or-v1-your-key
+AI_API_KEY=sk-or-v1-your-key
 VITE_AI_MODEL=google/gemini-2.5-flash:free`}
           </pre>
           <p className="text-[10px] mt-3 font-extrabold uppercase mb-4" style={{ color: "var(--app-text-3)" }}>

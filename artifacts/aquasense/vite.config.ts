@@ -2,6 +2,13 @@ import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
+import { queryReadings, validateReading } from "../../src/readings";
+
+const READINGS_CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+};
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
@@ -18,50 +25,63 @@ export default defineConfig(({ mode }) => {
           server.middlewares.use(async (req, res, next) => {
             const url = new URL(req.url || "/", "http://localhost");
 
-            if (url.pathname === "/api/readings") {
-              const corsHeaders = {
-                "Access-Control-Allow-Origin": "*",
-                "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-                "Access-Control-Allow-Headers": "Content-Type",
-              };
+            const sendJson = (status: number, data: unknown, extraHeaders: Record<string, string> = {}) => {
+              res.writeHead(status, { ...extraHeaders, "Content-Type": "application/json" });
+              res.end(JSON.stringify(data));
+            };
 
+            const readBody = (): Promise<unknown> =>
+              new Promise((resolve, reject) => {
+                let bodyStr = "";
+                req.on("data", (chunk) => { bodyStr += chunk; });
+                req.on("end", () => {
+                  try {
+                    resolve(JSON.parse(bodyStr));
+                  } catch {
+                    reject(new Error("Invalid JSON body"));
+                  }
+                });
+                req.on("error", reject);
+              });
+
+            if (url.pathname === "/api/readings") {
               if (req.method === "OPTIONS") {
-                res.writeHead(204, corsHeaders);
+                res.writeHead(204, READINGS_CORS);
                 res.end();
                 return;
               }
 
               if (req.method === "POST") {
-                let bodyStr = "";
-                req.on("data", (chunk) => { bodyStr += chunk; });
-                req.on("end", () => {
-                  try {
-                    const body = JSON.parse(bodyStr);
-                    if (!body.sensor) {
-                      res.writeHead(422, { ...corsHeaders, "Content-Type": "application/json" });
-                      res.end(JSON.stringify({ error: "Missing required field: sensor" }));
-                      return;
-                    }
-                    body.received_at = new Date().toISOString();
-                    localReadings.set(body.sensor, body);
-                    res.writeHead(201, { ...corsHeaders, "Content-Type": "application/json" });
-                    res.end(JSON.stringify({ status: "ingested", sensor: body.sensor }));
-                  } catch (e: any) {
-                    res.writeHead(400, { ...corsHeaders, "Content-Type": "application/json" });
-                    res.end(JSON.stringify({ error: e.message }));
+                try {
+                  const body = await readBody();
+                  const result = validateReading(body);
+                  if (!result.ok) {
+                    sendJson(result.status, { error: result.error }, READINGS_CORS);
+                    return;
                   }
-                });
+                  const reading = { ...result.reading, received_at: new Date().toISOString() };
+                  localReadings.set(reading.sensor, reading);
+                  sendJson(
+                    201,
+                    { status: "ingested", sensor: reading.sensor, received_at: reading.received_at },
+                    READINGS_CORS,
+                  );
+                } catch (e: any) {
+                  sendJson(400, { error: e.message }, READINGS_CORS);
+                }
                 return;
               }
 
               if (req.method === "GET") {
-                const readings = Array.from(localReadings.values());
-                res.writeHead(200, { ...corsHeaders, "Content-Type": "application/json" });
-                res.end(JSON.stringify(readings));
+                const readings = queryReadings(Array.from(localReadings.values()), {
+                  sensor: url.searchParams.get("sensor"),
+                  limit: url.searchParams.get("limit"),
+                });
+                sendJson(200, readings, READINGS_CORS);
                 return;
               }
 
-              res.writeHead(405, corsHeaders);
+              res.writeHead(405, READINGS_CORS);
               res.end("Method Not Allowed");
               return;
             }
@@ -73,60 +93,61 @@ export default defineConfig(({ mode }) => {
                 return;
               }
 
-              const apiKey = env.VITE_AI_API_KEY;
+              // The key is read at dev-server runtime only; it is never exposed
+              // to the client bundle.
+              const apiKey = env.AI_API_KEY || env.VITE_AI_API_KEY;
               if (!apiKey) {
-                res.statusCode = 500;
-                res.setHeader("Content-Type", "application/json");
-                res.end(JSON.stringify({ error: "Local VITE_AI_API_KEY not found in .env file." }));
+                sendJson(500, { error: "AI API key not configured. Add AI_API_KEY to artifacts/aquasense/.env." });
                 return;
               }
 
-              let bodyStr = "";
-              req.on("data", (chunk) => { bodyStr += chunk; });
-              req.on("end", async () => {
-                try {
-                  const body = JSON.parse(bodyStr);
-                  const apiBase = env.VITE_AI_BASE_URL || "https://openrouter.ai/api/v1";
-                  const model = env.VITE_AI_MODEL || "google/gemini-2.5-flash:free";
+              try {
+                const body = (await readBody()) as any;
 
-                  const response = await fetch(`${apiBase}/chat/completions`, {
-                    method: "POST",
-                    headers: {
-                      "Content-Type": "application/json",
-                      "Authorization": `Bearer ${apiKey}`,
-                    },
-                    body: JSON.stringify({
-                      model: body.model || model,
-                      messages: body.messages,
-                      stream: body.stream !== false,
-                      max_tokens: body.max_tokens || 1024,
-                      temperature: body.temperature ?? 0.7,
-                    }),
-                  });
-
-                  res.statusCode = response.status;
-                  response.headers.forEach((val, key) => {
-                    res.setHeader(key, val);
-                  });
-
-                  if (response.body) {
-                    const reader = response.body.getReader();
-                    while (true) {
-                      const { done, value } = await reader.read();
-                      if (done) break;
-                      res.write(value);
-                    }
-                  }
-                  res.end();
-                } catch (err: any) {
-                  res.statusCode = 500;
-                  res.setHeader("Content-Type", "application/json");
-                  res.end(JSON.stringify({ error: err.message }));
+                if (!body || !Array.isArray(body.messages) || body.messages.length === 0) {
+                  sendJson(400, { error: "messages must be a non-empty array" });
+                  return;
                 }
-              });
-            } else {
-              next();
+
+                const apiBase = env.AI_BASE_URL || env.VITE_AI_BASE_URL || "https://openrouter.ai/api/v1";
+                const model = env.AI_MODEL || env.VITE_AI_MODEL || "google/gemini-2.5-flash:free";
+
+                const response = await fetch(`${apiBase}/chat/completions`, {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${apiKey}`,
+                  },
+                  body: JSON.stringify({
+                    model: typeof body.model === "string" && body.model ? body.model : model,
+                    messages: body.messages,
+                    stream: body.stream !== false,
+                    max_tokens: Math.min(Number(body.max_tokens) || 1024, 2048),
+                    temperature: body.temperature ?? 0.7,
+                  }),
+                });
+
+                res.statusCode = response.status;
+                response.headers.forEach((val, key) => {
+                  res.setHeader(key, val);
+                });
+
+                if (response.body) {
+                  const reader = response.body.getReader();
+                  while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    res.write(value);
+                  }
+                }
+                res.end();
+              } catch (err: any) {
+                sendJson(500, { error: err.message });
+              }
+              return;
             }
+
+            next();
           });
         },
       },

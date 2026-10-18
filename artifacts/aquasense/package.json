@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "deploy": "pnpm build && npx wrangler deploy --secrets-file .env"
+    "deploy:cf": "pnpm build && npx wrangler deploy --secrets-file .env"
   },
   "devDependencies": {
     "@hookform/resolvers": "^3.10.0",

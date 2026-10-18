@@ -23,12 +23,17 @@ Now we need to tell AquaSense to use this key.
 4. Open the `.env` file and replace the placeholder text with your actual key:
 
 ```text
-VITE_AI_BASE_URL=https://openrouter.ai/api/v1
-VITE_AI_API_KEY=sk-or-v1-your-actual-key-goes-here
-VITE_AI_MODEL=deepseek/deepseek-v4-flash:free
+AI_API_KEY=sk-or-v1-your-actual-key-goes-here
+VITE_AI_MODEL=google/gemini-2.5-flash:free
 ```
 
 *Note: Make sure there are no extra spaces around the equal signs!*
+
+**Why `AI_API_KEY` and not `VITE_AI_API_KEY`?** Vite inlines every `VITE_*`
+variable into the client bundle at build time — a `VITE_`-prefixed key would be
+readable by anyone who opens the deployed site. `AI_API_KEY` is read only on the
+server (the Vite dev middleware, and the Cloudflare Worker in production) and is
+never shipped to the browser.
 
 ### Step 3: Restart and Enjoy!
 If your development server is running, stop it and start it again so it picks up the new key:
@@ -38,6 +43,12 @@ pnpm dev
 ```
 
 That's it! The AI features are now active. You can click **Assistant** in the sidebar to start chatting, and it will have live access to your sensor data.
+
+**Static hosting (Vercel, Netlify, GitHub Pages) has no server component**, so
+`/api/chat` does not exist there. The Assistant detects this and shows an
+in-app key dialog — paste your key there once and it is stored in your browser's
+localStorage only. To keep the key server-side in production, deploy the
+Cloudflare Worker (`pnpm deploy:cf`, see `walkthrough.md`).
 
 ---
 

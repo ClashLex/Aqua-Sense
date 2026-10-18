@@ -54,6 +54,7 @@ export function AnomalyBanner({ anomalies, onDismiss }: AnomalyBannerProps) {
                 onClick={() => onDismiss(anomaly.id)}
                 className="transition-colors p-0.5"
                 style={{ color: "var(--app-text-3)" }}
+                aria-label="Dismiss alert"
                 data-testid={`dismiss-anomaly-${anomaly.id}`}
               >
                 <X className="w-4 h-4" />

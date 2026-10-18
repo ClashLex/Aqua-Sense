@@ -558,10 +558,9 @@ function ApiTab() {
         <h4 className="text-xs font-black uppercase tracking-wider mt-4 mb-2" style={{ color: "var(--app-text-1)" }}>Response</h4>
         <Code>{`// 201 Created
 {
-  "id": 42,
+  "status": "ingested",
   "sensor": "River Station A",
-  "received_at": "2025-05-02T14:30:00Z",
-  "status": "ingested"
+  "received_at": "2025-05-02T14:30:00.000Z"
 }
 
 // 400 Bad Request

@@ -28,12 +28,10 @@ This guide covers how to deploy AquaSense to various hosting platforms.
    - **Build Command:** `pnpm build`
    - **Output Directory:** `dist/public`
 
-6. Add environment variables:
-   ```
-   VITE_AI_BASE_URL = https://openrouter.ai/api/v1
-   VITE_AI_API_KEY = sk-or-v1-your-key
-   VITE_AI_MODEL = deepseek/deepseek-v4-flash:free
-   ```
+6. No environment variables are required. Vercel hosts the static app only —
+   there is no `/api/chat` proxy, so on first use the AI Assistant asks for your
+   OpenRouter key and keeps it in your browser only. (If you want the key held
+   server-side, use the Cloudflare Worker deployment instead.)
 
 7. Click **Deploy**
 
@@ -64,12 +62,8 @@ Vercel auto-detects Vite and deploys. Your app is live at `your-project.vercel.a
    - **Build command:** `pnpm build`
    - **Publish directory:** `dist/public`
 
-6. Add environment variables in **Site settings → Environment variables**:
-   ```
-   VITE_AI_BASE_URL = https://openrouter.ai/api/v1
-   VITE_AI_API_KEY = sk-or-v1-your-key
-   VITE_AI_MODEL = deepseek/deepseek-v4-flash:free
-   ```
+6. No environment variables are required — same as Vercel, static hosting uses
+   the in-app key dialog (browser-localStorage) for AI features.
 
 7. Click **Deploy site**
 
@@ -106,14 +100,35 @@ Create `artifacts/aquasense/netlify.toml`:
    - **Build command:** `cd artifacts/aquasense && pnpm install && pnpm build`
    - **Build output directory:** `artifacts/aquasense/dist/public`
 
-6. Add environment variables:
-   ```
-   VITE_AI_BASE_URL = https://openrouter.ai/api/v1
-   VITE_AI_API_KEY = sk-or-v1-your-key
-   VITE_AI_MODEL = deepseek/deepseek-v4-flash:free
-   ```
+6. Click **Save and Deploy**
 
-7. Click **Save and Deploy**
+**Note:** Deploying through the Pages dashboard is static hosting: the app runs
+fine, but `/api/chat` and `/api/readings` do not exist, so AI features use the
+in-app key dialog. For the full stack (assets + Worker API), see the next
+section.
+
+### Full stack: Worker + assets (AI key stays server-side)
+
+The repo ships a Cloudflare Worker (`src/worker.ts` + `wrangler.jsonc`) that
+serves the built assets and proxies `/api/chat` and `/api/readings`.
+
+1. Fill in `artifacts/aquasense/.env` with your key:
+   ```
+   AI_API_KEY = sk-or-v1-your-key
+   VITE_AI_MODEL = google/gemini-2.5-flash:free
+   ```
+   (`AI_API_KEY` has no `VITE_` prefix on purpose — `VITE_*` variables are
+   inlined into the client bundle.)
+2. Authenticate wrangler once: `npx wrangler login`
+3. Deploy from the repo root:
+   ```bash
+   pnpm deploy:cf
+   ```
+   This builds the app and uploads `artifacts/aquasense/.env` as Worker
+   secrets (`wrangler deploy --secrets-file`).
+
+The app then works without any user-supplied key: the Worker keeps the secret
+and injects it into upstream AI requests.
 
 ---
 
@@ -131,12 +146,6 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY artifacts/aquasense/package.json ./artifacts/aquasense/
 RUN pnpm install --frozen-lockfile
 COPY . .
-ARG VITE_AI_BASE_URL=https://openrouter.ai/api/v1
-ARG VITE_AI_API_KEY
-ARG VITE_AI_MODEL=deepseek/deepseek-v4-flash:free
-ENV VITE_AI_BASE_URL=$VITE_AI_BASE_URL
-ENV VITE_AI_API_KEY=$VITE_AI_API_KEY
-ENV VITE_AI_MODEL=$VITE_AI_MODEL
 RUN pnpm build
 
 FROM nginx:alpine
@@ -144,6 +153,10 @@ COPY --from=builder /app/artifacts/aquasense/dist/public /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
 ```
+
+> Do **not** bake API keys into the image. The nginx container serves static
+> files only (no `/api/chat` proxy), so AI features use the in-app key dialog
+> and store the key in each visitor's browser.
 
 ### nginx.conf
 
@@ -167,9 +180,7 @@ server {
 ### Build and Run
 
 ```bash
-docker build \
-  --build-arg VITE_AI_API_KEY=sk-or-v1-your-key \
-  -t aquasense .
+docker build -t aquasense .
 
 docker run -p 8080:80 aquasense
 ```
@@ -181,11 +192,6 @@ App is live at `http://localhost:8080`.
 ```bash
 cd artifacts/aquasense
 
-# Set env vars
-export VITE_AI_BASE_URL=https://openrouter.ai/api/v1
-export VITE_AI_API_KEY=sk-or-v1-your-key
-export VITE_AI_MODEL=deepseek/deepseek-v4-flash:free
-
 # Build
 pnpm install
 pnpm build
@@ -194,6 +200,14 @@ pnpm build
 npx serve dist/public
 # or
 npx vite preview
+```
+
+Optional non-secret overrides (only needed if you use a different
+OpenAI-compatible provider):
+
+```bash
+export VITE_AI_BASE_URL=https://openrouter.ai/api/v1
+export VITE_AI_MODEL=google/gemini-2.5-flash:free
 ```
 
 ---
@@ -207,21 +221,25 @@ npx vite preview
    pnpm add -D gh-pages
    ```
 
-2. Add to `artifacts/aquasense/package.json` scripts:
+2. Add to `artifacts/aquasense/package.json` scripts (use `deploy:gh`, not
+   `deploy` — pnpm reserves the `deploy` name for its built-in workspace
+   deploy and will not run your script):
    ```json
-   "deploy": "gh-pages -d dist/public"
+   "deploy:gh": "gh-pages -d dist/public"
    ```
 
 3. Build and deploy:
    ```bash
    cd artifacts/aquasense
    pnpm build
-   pnpm deploy
+   pnpm deploy:gh
    ```
 
 4. Go to your repo → **Settings → Pages** → set source to `gh-pages` branch
 
-**Note:** GitHub Pages doesn't support environment variables at build time for free accounts. You'll need to hardcode the API key or use a different host for AI features.
+**Note:** GitHub Pages is static hosting — never hardcode an API key into the
+build. Users provide their own key through the in-app dialog, or deploy the
+Cloudflare Worker (Option 3) for a server-side key.
 
 ---
 
@@ -240,11 +258,14 @@ npx vite preview
 
 | Variable | Where | Description |
 |----------|-------|-------------|
-| `VITE_AI_BASE_URL` | `.env` | AI API endpoint |
-| `VITE_AI_API_KEY` | `.env` | Your API key (never commit this) |
-| `VITE_AI_MODEL` | `.env` | Model identifier |
+| `AI_API_KEY` | `.env` / Worker secret | Your OpenRouter API key. Read server-side only (Vite dev proxy and Cloudflare Worker) and uploaded via `wrangler deploy --secrets-file`. On static hosting, users set their own key in the in-app dialog instead. |
+| `VITE_AI_BASE_URL` | `.env` (optional) | AI API endpoint override. Non-secret; inlined into the bundle at build time. |
+| `VITE_AI_MODEL` | `.env` (optional) | Model identifier override. Non-secret; inlined into the bundle at build time. |
 
-**Important:** Vite only reads `.env` at build time. If you change env vars, you must rebuild and redeploy.
+**Important:** Never prefix secrets with `VITE_` — every `VITE_*` variable is
+inlined into the client bundle at build time and is readable by anyone. The
+`AI_API_KEY` name (no prefix) keeps the key out of the browser: in dev the Vite
+middleware reads it, in production the Cloudflare Worker reads it.
 
 ---
 
@@ -260,5 +281,5 @@ npx vite preview
 
 AI API costs are separate and minimal:
 - OpenRouter free tier: $0
-- DeepSeek V4 Flash: ~$0.0004 per chat message
+- Gemini 2.5 Flash (free variant): $0
 - Qwen Turbo: ~$0.0003 per chat message

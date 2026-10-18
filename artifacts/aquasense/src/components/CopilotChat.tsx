@@ -2,31 +2,18 @@ import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { MessageCircle, X, Send, Loader2, Bot } from "lucide-react";
 import { useSensorData } from "../hooks/useSensorData";
-import { MetricType } from "../utils/thresholds";
+import { overallScore } from "../utils/score";
 import {
   streamChat,
   buildSensorContext,
   buildSystemPrompt,
+  ensureAIBackendChecked,
   isAIConfigured,
+  isKeySetupError,
   ChatMessage,
   getCustomApiKey,
   setCustomApiKey,
 } from "../lib/ai-client";
-
-const METRICS: MetricType[] = ["pH", "Turbidity", "Temperature", "DO", "TDS"];
-
-function calcScore(
-  snap: { pH: { value: number; status: string }; Turbidity: { value: number; status: string }; Temperature: { value: number; status: string }; DO: { value: number; status: string }; TDS: { value: number; status: string }; offline: boolean },
-): number {
-  if (snap.offline) return 0;
-  const weights: Record<MetricType, number> = { pH: 25, Turbidity: 20, Temperature: 15, DO: 25, TDS: 15 };
-  let score = 0;
-  for (const m of METRICS) {
-    const s = snap[m].status;
-    score += s === "SAFE" ? weights[m] : s === "WARNING" ? weights[m] * 0.4 : 0;
-  }
-  return Math.round(score);
-}
 
 export function CopilotChat() {
   const { currentReadings } = useSensorData();
@@ -36,10 +23,20 @@ export function CopilotChat() {
   const [streaming, setStreaming] = useState(false);
   const [keyError, setKeyError] = useState(false);
   const [customKeyInput, setCustomKeyInput] = useState(getCustomApiKey);
+  const [configured, setConfigured] = useState(isAIConfigured);
   const scrollRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
-  const configured = isAIConfigured();
+  // Detect static hosting without an /api/chat proxy and offer the key setup.
+  useEffect(() => {
+    let mounted = true;
+    ensureAIBackendChecked().then((ok) => {
+      if (mounted) setConfigured(ok);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -56,10 +53,8 @@ export function CopilotChat() {
     setInput("");
     setStreaming(true);
 
-    const snap = currentReadings;
-    const firstSnap = Object.values(snap)[0];
-    const score = firstSnap ? calcScore(firstSnap) : 0;
-    const ctx = buildSensorContext(snap, score);
+    const score = overallScore(currentReadings);
+    const ctx = buildSensorContext(currentReadings, score);
 
     const apiMessages: ChatMessage[] = [
       { role: "system", content: buildSystemPrompt(ctx) + "\n\nKeep responses concise (2-4 sentences max)." },
@@ -91,7 +86,7 @@ export function CopilotChat() {
           );
           setStreaming(false);
           abortRef.current = null;
-          if (err.message.includes("API key") || err.message.includes("500")) {
+          if (isKeySetupError(err.message)) {
             setKeyError(true);
           }
         },
@@ -116,6 +111,7 @@ export function CopilotChat() {
         style={{ background: "#2563eb", color: "#fff" }}
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
+        aria-label={open ? "Close AI chat" : "Open AI chat"}
         data-testid="copilot-fab"
       >
         {open ? <X className="w-5 h-5" /> : <MessageCircle className="w-5 h-5" />}
@@ -227,6 +223,7 @@ export function CopilotChat() {
                         <button
                           onClick={() => {
                             setCustomApiKey(customKeyInput);
+                            setConfigured(true);
                             setKeyError(false);
                             setMessages([]);
                             window.location.reload();
@@ -260,6 +257,7 @@ export function CopilotChat() {
                     disabled={streaming || !input.trim()}
                     className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 disabled:opacity-30 border-2 border-black dark:border-white shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-[0px_0px_0px_0px_rgba(0,0,0,1)] transition-all"
                     style={{ background: "#2563eb", color: "#fff" }}
+                    aria-label="Send message"
                     data-testid="copilot-send-btn"
                   >
                     {streaming ? <Loader2 className="w-3 h-3 animate-spin" /> : <Send className="w-3 h-3" />}

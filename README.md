@@ -11,8 +11,8 @@ AquaSense is a real-time smart water quality monitoring platform that uses IoT s
 - **Live Dashboard** — Real-time readings for 5 water quality metrics across 3 monitoring stations
 - **AI Assistant** — Chat with an AI that has live access to your sensor data
 - **Floating Copilot** — Quick-access AI chat available on every page
-- **Anomaly Detection** — Triggers alerts after 3 consecutive unsafe readings (no false positives)
-- **Predictive Analytics** — 2-hour forecast using linear regression, trend charts, anomaly history
+- **Anomaly Detection** — Triggers alerts after 3 consecutive unsafe readings (no false positives) and auto-resolves them after 3 safe readings
+- **Predictive Analytics** — Linear-regression forecasts (up to 2 hours) on 1h/6h/24h/7d trend ranges, anomaly history
 - **Alerts** — Active/resolved alerts with acknowledge workflow and detection rules
 - **Setup Guide** — Comprehensive IoT hardware, calibration, and API documentation
 
@@ -36,7 +36,7 @@ AquaSense is a real-time smart water quality monitoring platform that uses IoT s
 | Animations | Framer Motion |
 | Icons | Lucide React |
 | Routing | wouter |
-| AI | OpenRouter (DeepSeek V4 Flash free) |
+| AI | OpenRouter (Gemini 2.5 Flash free) |
 
 ## Getting Started
 
@@ -69,13 +69,14 @@ The app opens at `http://localhost:5173`.
 
 1. Sign up at [openrouter.ai](https://openrouter.ai) (no credit card needed)
 2. Create an API key in the dashboard
-3. Create `artifacts/aquasense/.env`:
+3. Create `artifacts/aquasense/.env` (the key is read server-side only — the Vite dev proxy and the Cloudflare Worker — and is never shipped to the browser):
    ```
-   VITE_AI_BASE_URL=https://openrouter.ai/api/v1
-   VITE_AI_API_KEY=sk-or-v1-your-key-here
-   VITE_AI_MODEL=deepseek/deepseek-v4-flash:free
+   AI_API_KEY=sk-or-v1-your-key-here
+   VITE_AI_MODEL=google/gemini-2.5-flash:free
    ```
 4. Restart the dev server
+
+On deployments without the API proxy (plain static hosting), paste your key into the in-app key dialog instead — it is stored in your browser's localStorage and used for direct calls.
 
 See `api.md` for full setup details.
 
