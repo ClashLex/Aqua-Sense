@@ -93,6 +93,7 @@
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
   }
 
   body {
@@ -102,6 +103,7 @@
     font-size: 14px;
     line-height: 1.5;
     min-height: 100vh;
+    overflow-x: clip;
   }
 
   h1, h2, h3, h4 {

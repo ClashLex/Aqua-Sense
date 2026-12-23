@@ -143,9 +143,9 @@ export function Dashboard() {
           </div>
 
           {/* Concentric station switcher + WQI progress bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="concentric-track inline-flex gap-1 max-w-full overflow-x-auto">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+              <div className="concentric-track flex flex-wrap gap-1 min-w-0 max-w-full">
                 {SENSORS.map((sensor) => {
                   const active = displaySensor === sensor;
                   const isFiltered = selectedSensor === sensor;
@@ -154,7 +154,7 @@ export function Dashboard() {
                       key={sensor}
                       type="button"
                       onClick={() => setSelectedSensor(isFiltered ? null : sensor)}
-                      className={`concentric-item px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                      className={`concentric-item px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors ${
                         active
                           ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                           : "text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--surface-subtle)]"
