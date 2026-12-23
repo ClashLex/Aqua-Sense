@@ -7,6 +7,7 @@ import {
   SpinnerIcon as Loader2,
 } from "@/components/icons/AquaIcons";
 import { useSensorData } from "../hooks/useSensorData";
+import { play } from "tonette";
 import { overallScore } from "../utils/score";
 import {
   streamChat, buildSensorContext, buildSystemPrompt, ensureAIBackendChecked,
@@ -81,12 +82,13 @@ export function CopilotChat() {
         reply += token;
         setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, content: reply } : m)));
       },
-      onDone: () => { setStreaming(false); abortRef.current = null; },
+      onDone: () => { setStreaming(false); abortRef.current = null; play("info", { gain: 0.65 }); },
       onError: (err) => {
         reply = reply || `Error: ${err.message}`;
         setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, content: reply } : m)));
         setStreaming(false);
         abortRef.current = null;
+        play("failure", { gain: 0.65 });
         if (isKeySetupError(err.message)) setKeyError(true);
       },
     }, abort.signal);
@@ -117,7 +119,12 @@ export function CopilotChat() {
   return (
     <>
       <Button
-        type="button" variant="outline" size="sm" onClick={() => setOpen((p) => !p)}
+        type="button" variant="outline" size="sm"
+        onClick={() => {
+          play("open", open ? { transpose: -5 } : undefined);
+          setOpen((p) => !p);
+        }}
+        data-sound="none"
         aria-label={open ? "Close AI chat" : "Open AI chat"} data-testid="copilot-fab"
         className="hidden md:inline-flex fixed bottom-5 right-5 z-50 bg-[var(--surface)] border-[var(--line)] shadow-sm"
       >

@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { MetricType, StatusType, getStatus } from "../utils/thresholds";
+import { play } from "tonette";
 import {
   AnomalyEvent,
   AUTO_RESOLVE_SAFE_READINGS,
@@ -413,6 +414,7 @@ export function SensorDataProvider({ children }: { children: React.ReactNode }) 
       const readings: Partial<Record<SensorName, SensorSnapshot>> = {};
       const anomalies = [...prev.anomalies];
 
+      let newSeverity: "CRITICAL" | "HIGH" | null = null;
       for (const s of SENSORS) {
         const isOffline = phys.offline.sensor === s;
         readings[s] = buildSnapshot(phys.values[s], isOffline);
@@ -431,9 +433,19 @@ export function SensorDataProvider({ children }: { children: React.ReactNode }) 
               phys.consecutiveCounts,
               phys.alerted,
             );
-            if (anomaly) anomalies.push(anomaly);
+            if (anomaly) {
+              anomalies.push(anomaly);
+              if (anomaly.severity === "CRITICAL") newSeverity = "CRITICAL";
+              else if (newSeverity !== "CRITICAL") newSeverity = "HIGH";
+            }
           }
         }
+      }
+
+      if (newSeverity === "CRITICAL") {
+        play("failure", { gain: 0.65 });
+      } else if (newSeverity === "HIGH") {
+        play("warning", { gain: 0.65 });
       }
 
       // 4b. Auto-resolve alerts once a metric has stayed SAFE for a few readings

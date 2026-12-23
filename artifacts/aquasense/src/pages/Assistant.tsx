@@ -8,6 +8,7 @@ import {
   AlertCircleIcon as AlertCircle,
 } from "@/components/icons/AquaIcons";
 import { useSensorData } from "../hooks/useSensorData";
+import { play } from "tonette";
 import { overallScore } from "../utils/score";
 import {
   streamChat, buildSensorContext, buildSystemPrompt, ensureAIBackendChecked,
@@ -139,7 +140,7 @@ export function Assistant() {
         reply += token;
         setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, content: reply } : m)));
       },
-      onDone: () => { setStreaming(false); abortRef.current = null; },
+      onDone: () => { setStreaming(false); abortRef.current = null; play("info", { gain: 0.65 }); },
       onError: (err) => {
         const keyIssue = isKeySetupError(err.message);
         reply = reply || `Error: ${err.message}`;
@@ -148,6 +149,7 @@ export function Assistant() {
         );
         setStreaming(false);
         abortRef.current = null;
+        play("failure", { gain: 0.65 });
         if (keyIssue) setShowKeyConfig(true);
       },
     }, abort.signal);
@@ -178,7 +180,7 @@ export function Assistant() {
             {hasCustomKey && <span className="w-1.5 h-1.5 rounded-full bg-[var(--safe)]" />}
           </Button>
           {messages.length > 0 && (
-            <Button type="button" variant="ghost" size="sm" onClick={clearChat} data-testid="clear-chat-btn">
+            <Button type="button" variant="ghost" size="sm" onClick={clearChat} data-sound="delete" data-testid="clear-chat-btn">
               <Trash2 className="w-3.5 h-3.5" />
               <span>Clear</span>
             </Button>
@@ -206,9 +208,9 @@ export function Assistant() {
             </p>
           </div>
           <DialogFooter className="gap-2">
-            {hasCustomKey && <Button type="button" variant="outline" size="sm" onClick={handleClearKey}>Clear key</Button>}
+            {hasCustomKey && <Button type="button" variant="outline" size="sm" data-sound="delete" onClick={handleClearKey}>Clear key</Button>}
             <Button type="button" variant="outline" size="sm" onClick={() => setShowKeyConfig(false)}>Cancel</Button>
-            <Button type="button" size="sm" onClick={() => handleSaveKey(false)} disabled={!customKeyInput.trim()}>Save key</Button>
+            <Button type="button" size="sm" data-sound="success" onClick={() => handleSaveKey(false)} disabled={!customKeyInput.trim()}>Save key</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

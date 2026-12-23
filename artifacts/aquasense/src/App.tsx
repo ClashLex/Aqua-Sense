@@ -15,6 +15,7 @@ import { useSensorData, SensorDataProvider } from "./hooks/useSensorData";
 import { CopilotChat } from "./components/CopilotChat";
 import { ThemeProvider, useTheme } from "./contexts/ThemeContext";
 import Dither from "@/components/reactbits/Dither";
+import { Sounds } from "tonette";
 
 function getPageTitle(location: string): string {
   if (location === "/" || location === "") return "Overview";
@@ -130,6 +131,7 @@ function App() {
         </SensorDataProvider>
       </ThemeProvider>
       <Toaster />
+      <Sounds />
     </TooltipProvider>
   );
 }
