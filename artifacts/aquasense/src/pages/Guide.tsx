@@ -81,6 +81,7 @@ function CodeBlock({ code, title }: { code: string; title?: string }) {
         <span className="text-zinc-400 truncate">{title ?? "snippet"}</span>
         <Button
           type="button" variant="ghost" size="sm" onClick={handleCopy}
+          data-sound="copy"
           className="h-6 px-2 text-xs text-zinc-300 hover:text-white hover:bg-zinc-800"
         >
           {copied ? "Copied" : "Copy"}

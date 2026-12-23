@@ -145,6 +145,7 @@ export function MetricCard({
         }
       }}
       aria-pressed={onSelect ? selected : undefined}
+      data-sound={onSelect ? "select" : "none"}
       className={`flex flex-col justify-between gap-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
         onSelect ? "cursor-pointer" : ""
       }`}

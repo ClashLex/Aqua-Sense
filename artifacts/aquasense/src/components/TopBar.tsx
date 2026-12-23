@@ -1,4 +1,5 @@
 import { Link } from "wouter";
+import { play } from "tonette";
 import {
   AlertsIcon as Bell,
   MoonIcon as Moon,
@@ -13,6 +14,11 @@ interface TopBarProps {
 
 export function TopBar({ title, alertCount }: TopBarProps) {
   const { theme, toggleTheme } = useTheme();
+
+  const handleToggleTheme = () => {
+    play("toggle", theme === "light" ? { transpose: -5 } : undefined);
+    toggleTheme();
+  };
 
   return (
     <header
@@ -42,7 +48,8 @@ export function TopBar({ title, alertCount }: TopBarProps) {
 
         <button
           type="button"
-          onClick={toggleTheme}
+          onClick={handleToggleTheme}
+          data-sound="none"
           data-testid="theme-toggle"
           aria-label={
             theme === "dark" ? "Switch to light mode" : "Switch to dark mode"

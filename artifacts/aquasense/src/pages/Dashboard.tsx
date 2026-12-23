@@ -131,6 +131,7 @@ export function Dashboard() {
                 variant={isCrisis ? "destructive" : "outline"}
                 onClick={triggerCrisis}
                 disabled={isCrisis}
+                data-sound="warning"
                 data-testid="simulate-crisis-btn"
               >
                 {isCrisis ? (
@@ -153,6 +154,7 @@ export function Dashboard() {
                     <button
                       key={sensor}
                       type="button"
+                      data-sound="select"
                       onClick={() => setSelectedSensor(isFiltered ? null : sensor)}
                       className={`concentric-item px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors ${
                         active

@@ -127,7 +127,7 @@ export function Alerts() {
             <option value="HIGH">HIGH</option>
           </select>
           {active.length > 0 && (
-            <Button size="sm" onClick={handleAckAll} className="h-8 text-xs" data-testid="acknowledge-all-btn">
+            <Button size="sm" onClick={handleAckAll} data-sound="success" className="h-8 text-xs" data-testid="acknowledge-all-btn">
               <CheckCheck className="w-3.5 h-3.5" />
               Acknowledge all
             </Button>
@@ -177,7 +177,7 @@ export function Alerts() {
                   </div>
                 </div>
                 {!isDone ? (
-                  <Button variant="outline" size="sm" onClick={() => handleAck(alert.id)} className="h-7 px-2.5 text-xs shrink-0 self-start sm:self-auto" data-testid={`acknowledge-alert-${alert.id}`}>
+                  <Button variant="outline" size="sm" onClick={() => handleAck(alert.id)} data-sound="check" className="h-7 px-2.5 text-xs shrink-0 self-start sm:self-auto" data-testid={`acknowledge-alert-${alert.id}`}>
                     <Check className="w-3.5 h-3.5" />
                     Acknowledge
                   </Button>
@@ -197,6 +197,7 @@ export function Alerts() {
         <button
           type="button"
           onClick={() => setShowRules((v) => !v)}
+          data-sound="expand"
           data-testid="toggle-rules-btn"
           className="flex w-full items-center justify-between px-4 py-2.5 text-left hover:bg-[var(--surface-subtle)] transition-colors"
         >
