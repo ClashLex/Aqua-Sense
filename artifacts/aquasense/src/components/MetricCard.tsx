@@ -1,9 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
-import {
-  FlaskConical, Waves, Thermometer, Wind, Filter, WifiOff,
-} from "lucide-react";
-import { StatusType, MetricType } from "../utils/thresholds";
+import { MetricType, StatusType } from "../utils/thresholds";
 
 interface MetricCardProps {
   metric: MetricType;
@@ -11,190 +6,138 @@ interface MetricCardProps {
   value: number;
   unit: string;
   status: StatusType;
-  index: number;
+  index?: number;
   offline?: boolean;
+  history?: number[];
 }
 
-const METRIC_ICONS: Record<MetricType, React.ElementType> = {
-  pH:          FlaskConical,
-  Turbidity:   Waves,
-  Temperature: Thermometer,
-  DO:          Wind,
-  TDS:         Filter,
+const DECIMALS: Record<MetricType, number> = {
+  pH: 2,
+  Turbidity: 1,
+  Temperature: 1,
+  DO: 1,
+  TDS: 0,
 };
 
-const METRIC_ICON_COLORS: Record<MetricType, string> = {
-  pH:          "#2563eb",
-  Turbidity:   "#16a34a",
-  Temperature: "#d97706",
-  DO:          "#7c3aed",
-  TDS:         "#0891b2",
+const SAFE_RANGES: Record<MetricType, string> = {
+  pH: "6.5–8.5",
+  Turbidity: "≤4.0 NTU",
+  Temperature: "15–25°C",
+  DO: "≥6.0 mg/L",
+  TDS: "≤500 ppm",
 };
 
-const STATUS_BAR: Record<StatusType, string> = {
-  SAFE:    "#16a34a",
-  WARNING: "#d97706",
-  DANGER:  "#dc2626",
+const STATUS_META: Record<StatusType, { label: string; color: string }> = {
+  SAFE: { label: "Safe", color: "var(--safe)" },
+  WARNING: { label: "Warning", color: "var(--warning)" },
+  DANGER: { label: "Danger", color: "var(--danger)" },
 };
 
-const STATUS_PILL: Record<StatusType, { bg: string; text: string; border: string }> = {
-  SAFE:    { bg: "#dcfce7", text: "#15803d", border: "var(--app-border)" },
-  WARNING: { bg: "#ffedd5", text: "#c2410c", border: "var(--app-border)" },
-  DANGER:  { bg: "#fee2e2", text: "#b91c1c", border: "var(--app-border)" },
-};
+function Sparkline({ data, color, offline }: { data: number[]; color: string; offline: boolean }) {
+  const points = data.slice(-16);
+  const w = 120;
+  const h = 28;
+  const padY = 3;
 
-function useCountUp(target: number, duration = 500) {
-  const [display, setDisplay] = useState(target);
-  const prev = useRef(target);
+  if (offline || points.length < 2) {
+    return (
+      <svg viewBox={`0 0 ${w} ${h}`} className="h-7 w-full" aria-hidden="true">
+        <line
+          x1={0}
+          y1={h / 2}
+          x2={w}
+          y2={h / 2}
+          stroke="var(--line)"
+          strokeWidth={1.25}
+          strokeDasharray="3 3"
+        />
+      </svg>
+    );
+  }
 
-  useEffect(() => {
-    const start = prev.current;
-    const diff = target - start;
-    if (Math.abs(diff) < 0.005) return;
-    const t0 = performance.now();
-    let raf: number;
-    const step = (now: number) => {
-      const t = Math.min((now - t0) / duration, 1);
-      const eased = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
-      setDisplay(start + diff * eased);
-      if (t < 1) raf = requestAnimationFrame(step);
-      else prev.current = target;
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [target, duration]);
+  const min = Math.min(...points);
+  const max = Math.max(...points);
+  const range = max - min || 1;
+  const poly = points
+    .map((v, i) => {
+      const x = (i / (points.length - 1)) * w;
+      const y = padY + (1 - (v - min) / range) * (h - padY * 2);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
 
-  return display;
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="h-7 w-full" preserveAspectRatio="none" aria-hidden="true">
+      <polyline
+        fill="none"
+        stroke={color}
+        strokeWidth={1.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        points={poly}
+      />
+    </svg>
+  );
 }
 
 export function MetricCard({
-  metric, label, value, unit, status, index, offline = false,
+  metric,
+  label,
+  value,
+  unit,
+  status,
+  offline = false,
+  history = [],
 }: MetricCardProps) {
-  const displayed = useCountUp(value);
-  const decimals   = metric === "TDS" ? 0 : 2;
-  const Icon       = METRIC_ICONS[metric];
-  const iconColor  = METRIC_ICON_COLORS[metric];
-  const barColor   = offline ? "var(--app-border)" : STATUS_BAR[status];
-  const pill       = STATUS_PILL[status];
-  const isDanger   = !offline && status === "DANGER";
-
-  const cardShadow = offline
-    ? "4px 4px 0px 0px var(--app-border)"
-    : `4px 4px 0px 0px ${STATUS_BAR[status]}`;
+  const isDanger = !offline && status === "DANGER";
+  const statusInfo = offline
+    ? { label: "Offline", color: "var(--fg-muted)" }
+    : STATUS_META[status];
+  const sparkColor = offline
+    ? "var(--line-strong)"
+    : status === "DANGER"
+      ? "var(--danger)"
+      : status === "WARNING"
+        ? "var(--warning)"
+        : "var(--chart-line)";
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 18 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.06, duration: 0.28, ease: [0.25, 0.46, 0.45, 0.94] }}
-      className={`metric-card relative flex flex-col overflow-hidden${isDanger ? " animate-pulse-danger" : ""}`}
+    <div
+      className="flex flex-col justify-between gap-2.5 rounded-lg border bg-[var(--surface)] p-4"
       style={{
-        background:    "var(--app-surface)",
-        border:        "3px solid var(--app-border)",
-        borderRadius:  6,
-        boxShadow:     cardShadow,
-        opacity:       offline ? 0.72 : 1,
-        paddingBottom: 3,          /* reserve space for the 3-px bar */
+        borderColor: isDanger ? "var(--danger)" : "var(--line)",
+        opacity: offline ? 0.65 : 1,
       }}
       data-testid={`metric-card-${metric.toLowerCase()}`}
     >
+      <div className="text-xs font-medium text-[var(--fg-muted)]">{label}</div>
 
-      {/* ── Top: icon + label ────────────────────────────────── */}
-      <div className="flex items-center gap-2.5 px-4 pt-4 pb-0">
-        <div
-          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border-2"
-          style={{
-            background: offline ? "var(--app-surface-2)" : `${iconColor}22`,
-            borderColor: "var(--app-border)",
-          }}
-        >
-          {offline
-            ? <WifiOff className="w-3.5 h-3.5" style={{ color: "var(--app-text-3)" }} />
-            : <Icon    className="w-4 h-4"     style={{ color: iconColor }} />
-          }
-        </div>
+      <div className="flex items-baseline gap-1.5">
         <span
-          className="text-[11px] font-extrabold tracking-wider"
-          style={{ color: "var(--app-text-1)", textTransform: "uppercase" }}
-        >
-          {label}
-        </span>
-      </div>
-
-      {/* ── Middle: large value + unit ────────────────────────── */}
-      <div className="flex items-end gap-1.5 px-4 pt-2.5 pb-3">
-        <span
-          className="leading-none"
-          style={{
-            fontSize:      48,
-            fontFamily:    "DM Mono, monospace",
-            fontWeight:    700,
-            color:         offline ? "var(--app-text-3)" : "var(--app-text-1)",
-            letterSpacing: "-0.02em",
-          }}
+          className="font-mono text-2xl font-semibold leading-none tabular-nums text-[var(--fg)]"
           data-testid={`value-${metric.toLowerCase()}`}
         >
-          {offline ? "—" : displayed.toFixed(decimals)}
+          {offline ? "—" : value.toFixed(DECIMALS[metric])}
         </span>
         {!offline && unit && (
-          <span
-            className="mb-1.5 text-sm font-bold"
-            style={{ color: "var(--app-text-3)", fontFamily: "DM Mono, monospace" }}
-          >
-            {unit.trim()}
-          </span>
+          <span className="font-mono text-xs text-[var(--fg-muted)]">{unit.trim()}</span>
         )}
       </div>
 
-      {/* ── Bottom: status pill ───────────────────────────────── */}
-      <div className="px-4 pb-3.5">
-        {offline ? (
-          <span
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-[11px] font-extrabold border-2"
-            style={{
-              color:      "var(--app-text-3)",
-              background: "var(--app-surface-2)",
-              borderColor: "var(--app-border)",
-            }}
-            data-testid={`status-${metric.toLowerCase()}`}
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-current opacity-50" />
-            OFFLINE
-          </span>
-        ) : (
-          <span
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-[11px] font-extrabold border-2"
-            style={{
-              color:      pill.text,
-              background: pill.bg,
-              borderColor: pill.border,
-            }}
-            data-testid={`status-${metric.toLowerCase()}`}
-          >
-            <motion.span
-              className="w-1.5 h-1.5 rounded-full shrink-0"
-              style={{ backgroundColor: pill.text }}
-              animate={{ opacity: [1, 0.25, 1] }}
-              transition={{ repeat: Infinity, duration: isDanger ? 0.75 : 2.2 }}
-            />
-            {status}
-          </span>
-        )}
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span
+          className="font-medium"
+          style={{ color: statusInfo.color }}
+          data-testid={`status-${metric.toLowerCase()}`}
+        >
+          {statusInfo.label}
+        </span>
+        <span className="font-mono text-[11px] tabular-nums text-[var(--fg-muted)]">
+          {SAFE_RANGES[metric]}
+        </span>
       </div>
 
-      {/* ── 3 px status bar at very bottom ────────────────────── */}
-      <div
-        aria-hidden
-        style={{
-          position:     "absolute",
-          bottom:       0,
-          left:         0,
-          right:        0,
-          height:       4,
-          background:   barColor,
-          transition:   "background 0.5s ease",
-        }}
-      />
-    </motion.div>
+      <Sparkline data={history} color={sparkColor} offline={offline} />
+    </div>
   );
 }

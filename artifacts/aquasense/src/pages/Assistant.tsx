@@ -1,58 +1,46 @@
 import { useState, useRef, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Send, Bot, User, Loader2, Trash2 } from "lucide-react";
+import { KeyRound, Trash2, Square, ArrowUp, Loader2, AlertCircle } from "lucide-react";
 import { useSensorData } from "../hooks/useSensorData";
 import { overallScore } from "../utils/score";
 import {
-  streamChat,
-  buildSensorContext,
-  buildSystemPrompt,
-  ensureAIBackendChecked,
-  isAIConfigured,
-  isKeySetupError,
-  getAIModel,
-  getAIProvider,
-  ChatMessage,
-  getCustomApiKey,
-  setCustomApiKey,
+  streamChat, buildSensorContext, buildSystemPrompt, ensureAIBackendChecked,
+  isAIConfigured, isKeySetupError, getAIModel, getAIProvider, ChatMessage,
+  getCustomApiKey, setCustomApiKey,
 } from "../lib/ai-client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
 
 interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
   timestamp: Date;
+  isError?: boolean;
+  isKeyError?: boolean;
 }
 
-const QUICK_PROMPTS = [
+const STARTER_PROMPTS = [
   "Is this water safe to drink?",
-  "What's causing high turbidity?",
-  "Explain the pH readings",
-  "Predict the temperature trend",
-  "Which sensor has the worst readings?",
-  "What should I do about the TDS level?",
+  "What is causing high turbidity?",
+  "Explain the current pH readings",
+  "Summarize temperature and dissolved oxygen trends",
 ];
+
+const ENV_SNIPPET = `AI_API_KEY=sk-or-v1-your-key
+VITE_AI_BASE_URL=https://openrouter.ai/api/v1
+VITE_AI_MODEL=google/gemini-2.5-flash:free`;
 
 const STORAGE_KEY = "aquasense-chat-history";
 
 function loadHistory(): Message[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw).map((m: Message) => ({
-      ...m,
-      timestamp: new Date(m.timestamp),
-    }));
+    return raw ? JSON.parse(raw).map((m: Message) => ({ ...m, timestamp: new Date(m.timestamp) })) : [];
   } catch {
     return [];
-  }
-}
-
-function saveHistory(messages: Message[]) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-50)));
-  } catch {
-    // ignore
   }
 }
 
@@ -68,381 +56,267 @@ export function Assistant() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Detect static hosting without an /api/chat proxy and offer the key setup.
+  const score = overallScore(currentReadings);
+  const stations = Object.values(currentReadings);
+  const onlineStations = stations.filter((s) => !s.offline).length;
+  const hasCustomKey = getCustomApiKey().length > 0;
+  const modelShort = getAIModel().split("/").pop() || getAIModel();
+
   useEffect(() => {
-    let mounted = true;
-    ensureAIBackendChecked().then((ok) => {
-      if (mounted) setConfigured(ok);
-    });
-    return () => {
-      mounted = false;
-    };
+    let active = true;
+    ensureAIBackendChecked().then((ok) => active && setConfigured(ok));
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    saveHistory(messages);
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-50))); } catch { /* ignore */ }
+    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages]);
 
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+  }, [input]);
+
+  const handleStop = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setStreaming(false);
+  };
+
+  const handleSaveKey = (reload = false) => {
+    const trimmed = customKeyInput.trim();
+    setCustomApiKey(trimmed);
+    setShowKeyConfig(false);
+    if (trimmed) {
+      setConfigured(true);
+      if (reload) window.location.reload();
+    } else {
+      ensureAIBackendChecked().then(setConfigured);
     }
-  }, [messages]);
+  };
+
+  const handleClearKey = () => {
+    setCustomApiKey("");
+    setCustomKeyInput("");
+    setShowKeyConfig(false);
+    ensureAIBackendChecked().then(setConfigured);
+  };
 
   const handleSend = async (text?: string) => {
-    const question = (text || input).trim();
-    if (!question || streaming) return;
-    if (!configured) return;
+    const question = (text ?? input).trim();
+    if (!question || streaming || !configured) return;
 
-    const userMsg: Message = {
-      id: crypto.randomUUID(),
-      role: "user",
-      content: question,
-      timestamp: new Date(),
-    };
-    setMessages((prev) => [...prev, userMsg]);
+    setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "user", content: question, timestamp: new Date() }]);
     setInput("");
     setStreaming(true);
 
-    const sensorSnap = currentReadings;
-    const ctx = buildSensorContext(sensorSnap, overallScore(sensorSnap));
-    const systemPrompt = buildSystemPrompt(ctx);
-
+    const ctx = buildSensorContext(currentReadings, overallScore(currentReadings));
     const apiMessages: ChatMessage[] = [
-      { role: "system", content: systemPrompt },
-      ...messages.slice(-10).map((m) => ({
-        role: m.role as "user" | "assistant",
-        content: m.content,
-      })),
+      { role: "system", content: buildSystemPrompt(ctx) },
+      ...messages.slice(-10).map((m) => ({ role: m.role, content: m.content })),
       { role: "user", content: question },
     ];
 
-    let assistantContent = "";
-    const assistantMsg: Message = {
-      id: crypto.randomUUID(),
-      role: "assistant",
-      content: "",
-      timestamp: new Date(),
-    };
-    setMessages((prev) => [...prev, assistantMsg]);
+    let reply = "";
+    const assistantId = crypto.randomUUID();
+    setMessages((prev) => [...prev, { id: assistantId, role: "assistant", content: "", timestamp: new Date() }]);
 
     const abort = new AbortController();
     abortRef.current = abort;
 
-    await streamChat(
-      apiMessages,
-      {
-        onToken: (token) => {
-          assistantContent += token;
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === assistantMsg.id ? { ...m, content: assistantContent } : m,
-            ),
-          );
-        },
-        onDone: () => {
-          setStreaming(false);
-          abortRef.current = null;
-        },
-        onError: (err) => {
-          assistantContent = assistantContent || `Error: ${err.message}`;
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === assistantMsg.id ? { ...m, content: assistantContent } : m,
-            ),
-          );
-          setStreaming(false);
-          abortRef.current = null;
-          if (isKeySetupError(err.message)) {
-            setShowKeyConfig(true);
-          }
-        },      },
-      abort.signal,
-    );
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
+    await streamChat(apiMessages, {
+      onToken: (token) => {
+        reply += token;
+        setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, content: reply } : m)));
+      },
+      onDone: () => { setStreaming(false); abortRef.current = null; },
+      onError: (err) => {
+        const keyIssue = isKeySetupError(err.message);
+        reply = reply || `Error: ${err.message}`;
+        setMessages((prev) =>
+          prev.map((m) => (m.id === assistantId ? { ...m, content: reply, isError: true, isKeyError: keyIssue } : m)),
+        );
+        setStreaming(false);
+        abortRef.current = null;
+        if (keyIssue) setShowKeyConfig(true);
+      },
+    }, abort.signal);
   };
 
   const clearChat = () => {
+    if (streaming) handleStop();
     setMessages([]);
     localStorage.removeItem(STORAGE_KEY);
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-120px)]" data-testid="assistant-page">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-2">
-          <div
-            className="w-8 h-8 rounded-md flex items-center justify-center border-2 border-black dark:border-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] dark:shadow-[2px_2px_0px_0px_rgba(255,255,255,1)] bg-sky-200"
-            style={{ background: "var(--app-primary-tint)" }}
-          >
-            <Bot className="w-4 h-4 text-[#2563eb] dark:text-sky-200" />
-          </div>
-          <div>
-            <h1 className="text-sm font-black uppercase tracking-wider" style={{ color: "var(--app-text-1)" }}>
-              AI Water Quality Assistant
-            </h1>
-            <p className="text-[10px] font-bold" style={{ color: "var(--app-text-3)" }}>
-              Powered by {getAIProvider()} ({getAIModel()})
-            </p>
-          </div>
+    <div className="h-[calc(100vh-8rem)] flex flex-col max-w-3xl mx-auto" data-testid="assistant-page">
+      <header className="bg-[var(--surface)] border border-[var(--line)] rounded-lg px-3.5 py-2.5 mb-3 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+          <span className="font-mono text-xs text-[var(--fg)] truncate">{getAIProvider()} / {modelShort}</span>
+          <span className="font-mono tabular-nums text-xs text-[var(--fg-muted)]">
+            WQI {score}/100 · {onlineStations}/{stations.length} stations
+          </span>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setShowKeyConfig(!showKeyConfig)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-extrabold uppercase border-[3px] border-black dark:border-white transition-all hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] dark:hover:shadow-[3px_3px_0px_0px_rgba(255,255,255,1)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] dark:active:shadow-[1px_1px_0px_0px_rgba(255,255,255,1)] cursor-pointer"
-            style={{
-              borderColor: "var(--app-border)",
-              color: "var(--app-text-1)",
-              background: showKeyConfig ? "var(--app-primary-tint)" : "var(--app-surface)",
-              boxShadow: "2px 2px 0px 0px var(--app-border)"
-            }}
-            data-testid="key-config-btn"
+        <div className="flex items-center gap-1.5">
+          <Button
+            type="button" variant="outline" size="sm" data-testid="key-config-btn"
+            onClick={() => { setCustomKeyInput(getCustomApiKey()); setShowKeyConfig(true); }}
           >
-            🔑 {getCustomApiKey() ? "Key Set" : "API Key"}
-          </button>
+            <KeyRound className="w-3.5 h-3.5" />
+            <span>API key</span>
+            {hasCustomKey && <span className="w-1.5 h-1.5 rounded-full bg-[var(--safe)]" />}
+          </Button>
           {messages.length > 0 && (
-            <button
-              onClick={clearChat}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-extrabold uppercase border-[3px] border-black dark:border-white transition-all hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] dark:hover:shadow-[3px_3px_0px_0px_rgba(255,255,255,1)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] dark:active:shadow-[1px_1px_0px_0px_rgba(255,255,255,1)] cursor-pointer"
-              style={{
-                borderColor: "var(--app-border)",
-                color: "var(--app-text-1)",
-                background: "var(--app-surface)",
-                boxShadow: "2px 2px 0px 0px var(--app-border)"
-              }}
-              data-testid="clear-chat-btn"
-            >
+            <Button type="button" variant="ghost" size="sm" onClick={clearChat} data-testid="clear-chat-btn">
               <Trash2 className="w-3.5 h-3.5" />
-              Clear
-            </button>
+              <span>Clear</span>
+            </Button>
           )}
         </div>
-      </div>
-      {/* Key Config */}
-      {showKeyConfig && (
-        <div
-          className="rounded-md border-[3px] border-black dark:border-white px-4 py-4 mb-4 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] dark:shadow-[4px_4px_0px_0px_rgba(255,255,255,1)]"
-          style={{ background: "var(--app-surface)", borderColor: "var(--app-border)" }}
-        >
-          <p className="text-xs font-black uppercase tracking-wider mb-2" style={{ color: "var(--app-text-1)" }}>
-            Configure Custom API Key (Stored locally)
-          </p>
-          <div className="flex gap-2">
-            <input
-              type="password"
-              placeholder="Paste OpenRouter API Key (sk-or-...)"
-              value={customKeyInput}
+      </header>
+
+      <Dialog open={showKeyConfig} onOpenChange={setShowKeyConfig}>
+        <DialogContent className="sm:max-w-md bg-[var(--surface)] border border-[var(--line)] rounded-lg">
+          <DialogHeader>
+            <DialogTitle className="text-base">OpenRouter API key</DialogTitle>
+            <DialogDescription className="text-xs text-[var(--fg-muted)]">
+              Saved in browser localStorage. Model: <code className="font-mono text-[var(--fg-secondary)]">{getAIModel()}</code>
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-1">
+            <Input
+              id="openrouter-api-key" type="password" placeholder="sk-or-v1-..." value={customKeyInput}
               onChange={(e) => setCustomKeyInput(e.target.value)}
-              className="flex-1 bg-transparent text-[12px] px-3 py-2 rounded-md outline-none border-2 border-black dark:border-white font-semibold"
-              style={{ color: "var(--app-text-1)" }}
+              onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), handleSaveKey(false))}
+              className="font-mono text-xs"
             />
-            <button
-              onClick={() => {
-                setCustomApiKey(customKeyInput);
-                setShowKeyConfig(false);
-                setConfigured(true);
-              }}
-              className="px-4 py-2 rounded-md text-[11px] font-extrabold uppercase border-2 border-black dark:border-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] cursor-pointer"
-              style={{ background: "#2563eb", color: "#fff" }}
-            >
-              Save
-            </button>
-            {getCustomApiKey() && (
-              <button
-                onClick={() => {
-                  setCustomApiKey("");
-                  setCustomKeyInput("");
-                  setShowKeyConfig(false);
-                }}
-                className="px-4 py-2 rounded-md text-[11px] font-extrabold uppercase border-2 border-black dark:border-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] cursor-pointer"
-                style={{ background: "#dc2626", color: "#fff" }}
-              >
-                Clear Key
-              </button>
-            )}
-          </div>
-          <p className="text-[10px] mt-2 font-bold" style={{ color: "var(--app-text-3)" }}>
-            Direct browser connections are made to the AI provider endpoint. Your key is only stored in your browser's LocalStorage.
-          </p>
-        </div>
-      )}
-
-      {/* Not configured warning */}
-      {!configured && (
-        <div
-          className="rounded-md border-[3px] border-black dark:border-white px-4 py-6 text-center mb-6 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] dark:shadow-[4px_4px_0px_0px_rgba(255,255,255,1)]"
-          style={{ background: "var(--app-surface)", borderColor: "var(--app-border)" }}
-        >
-          <Bot className="w-10 h-10 mx-auto mb-3 text-[#2563eb]" />
-          <p className="text-sm font-black uppercase tracking-wider mb-1" style={{ color: "var(--app-text-1)" }}>
-            AI not configured
-          </p>
-          <p className="text-xs max-w-sm mx-auto font-bold" style={{ color: "var(--app-text-3)" }}>
-            Add your API key to the <code className="font-mono bg-[var(--app-surface-2)] px-1 rounded border border-black dark:border-white">.env</code> file:
-          </p>
-          <pre
-            className="mt-3 text-[11px] font-mono p-3 rounded-md text-left max-w-md mx-auto overflow-x-auto border-2 border-black dark:border-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] dark:shadow-[2px_2px_0px_0px_rgba(255,255,255,1)]"
-            style={{ background: "var(--app-surface-2)", color: "var(--app-text-2)" }}
-          >
-{`VITE_AI_BASE_URL=https://openrouter.ai/api/v1
-AI_API_KEY=sk-or-v1-your-key
-VITE_AI_MODEL=google/gemini-2.5-flash:free`}
-          </pre>
-          <p className="text-[10px] mt-3 font-extrabold uppercase mb-4" style={{ color: "var(--app-text-3)" }}>
-            Free key at openrouter.ai — takes 2 minutes
-          </p>
-          <div className="border-t border-black/10 dark:border-white/10 pt-4 max-w-md mx-auto">
-            <p className="text-xs font-bold mb-2" style={{ color: "var(--app-text-1)" }}>
-              Or configure it instantly in browser:
+            <p className="text-xs text-[var(--fg-muted)]">
+              Create a key at <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer" className="underline text-[var(--accent)]">openrouter.ai/keys</a>.
             </p>
+          </div>
+          <DialogFooter className="gap-2">
+            {hasCustomKey && <Button type="button" variant="outline" size="sm" onClick={handleClearKey}>Clear key</Button>}
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowKeyConfig(false)}>Cancel</Button>
+            <Button type="button" size="sm" onClick={() => handleSaveKey(false)} disabled={!customKeyInput.trim()}>Save key</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-1 pb-4 space-y-4" data-testid="chat-messages">
+        {!configured && (
+          <div className="bg-[var(--surface)] border border-[var(--line)] rounded-lg p-5 max-w-lg mx-auto my-8 space-y-4">
+            <div className="space-y-1">
+              <h1 className="text-base font-semibold">AI backend not configured</h1>
+              <p className="text-xs text-[var(--fg-muted)]">
+                Set <code className="font-mono">AI_API_KEY</code> in <code className="font-mono">.env</code> or save a browser key below.
+              </p>
+            </div>
+            <pre className="bg-zinc-950 text-zinc-100 rounded-md p-3 font-mono text-xs overflow-x-auto">{ENV_SNIPPET}</pre>
             <div className="flex gap-2">
-              <input
-                type="password"
-                placeholder="Paste OpenRouter API Key"
-                value={customKeyInput}
+              <Input
+                type="password" placeholder="sk-or-v1-..." value={customKeyInput}
                 onChange={(e) => setCustomKeyInput(e.target.value)}
-                className="flex-1 bg-transparent text-[12px] px-3 py-2 rounded-md outline-none border-2 border-black dark:border-white font-semibold"
-                style={{ color: "var(--app-text-1)" }}
+                onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), handleSaveKey(true))}
+                className="font-mono text-xs"
               />
-              <button
-                onClick={() => {
-                  setCustomApiKey(customKeyInput);
-                  window.location.reload();
-                }}
-                className="px-4 py-2 rounded-md text-[11px] font-extrabold uppercase border-2 border-black dark:border-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] cursor-pointer"
-                style={{ background: "#2563eb", color: "#fff" }}
-              >
-                Save
-              </button>
+              <Button type="button" size="sm" onClick={() => handleSaveKey(true)} disabled={!customKeyInput.trim()}>Save key</Button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* Messages */}
-      <div
-        ref={scrollRef}
-        className="flex-1 overflow-y-auto space-y-4 pb-4"
-        data-testid="chat-messages"
-      >
-        {messages.length === 0 && configured && (
-          <div className="flex flex-col items-center justify-center h-full text-center py-12">
-            <div
-              className="w-14 h-14 rounded-md flex items-center justify-center mb-4 border-[3px] border-black dark:border-white shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] dark:shadow-[4px_4px_0px_0px_rgba(255,255,255,1)] bg-sky-200"
-              style={{ background: "var(--app-primary-tint)" }}
-            >
-              <Bot className="w-7 h-7 text-[#2563eb] dark:text-sky-200" />
-            </div>
-            <p className="text-sm font-black uppercase tracking-wider mb-1" style={{ color: "var(--app-text-1)" }}>
-              Ask about your water quality
-            </p>
-            <p className="text-xs max-w-xs font-bold" style={{ color: "var(--app-text-3)" }}>
-              I have access to live sensor data from 3 monitoring stations. Ask me anything about water safety, trends, or anomalies.
-            </p>
           </div>
         )}
 
-        <AnimatePresence>
-          {messages.map((msg) => (
-            <motion.div
-              key={msg.id}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              className={`flex gap-3 ${msg.role === "user" ? "justify-end" : "justify-start"}`}
-            >
-              {msg.role === "assistant" && (
-                <div
-                  className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 mt-0.5 border-2 border-black dark:border-white shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] dark:shadow-[1px_1px_0px_0px_rgba(255,255,255,1)] bg-sky-200"
-                  style={{ background: "var(--app-primary-tint)" }}
+        {messages.length === 0 && configured && (
+          <div className="max-w-xl mx-auto pt-10 space-y-5">
+            <div className="space-y-1">
+              <h1 className="text-lg font-semibold">Water quality assistant</h1>
+              <p className="text-xs text-[var(--fg-muted)]">
+                Live telemetry from {stations.length} stations is attached to every message.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {STARTER_PROMPTS.map((prompt) => (
+                <button
+                  key={prompt} type="button" disabled={streaming} onClick={() => handleSend(prompt)}
+                  data-testid={`quick-prompt-${prompt.slice(0, 20).toLowerCase().replace(/\s+/g, "-")}`}
+                  className="bg-[var(--surface)] border border-[var(--line)] rounded-lg px-3.5 py-2.5 text-left text-sm text-[var(--fg)] hover:bg-[var(--surface-subtle)] hover:border-[var(--line-strong)] transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  <Bot className="w-3.5 h-3.5 text-[#2563eb] dark:text-sky-200" />
-                </div>
-              )}
-              <div
-                className="max-w-[80%] rounded-md px-3.5 py-2.5 text-[13px] leading-relaxed border-[3px] border-black dark:border-white shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] dark:shadow-[3px_3px_0px_0px_rgba(255,255,255,1)] font-semibold"
-                style={{
-                  background: msg.role === "user" ? "#2563eb" : "var(--app-surface)",
-                  color: msg.role === "user" ? "#fff" : "var(--app-text-1)",
-                }}
-              >
-                {msg.content || (
-                  <span className="inline-flex items-center gap-1 font-extrabold uppercase">
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {messages.map((msg, idx) => {
+          const isUser = msg.role === "user";
+          const isStreamingThis = streaming && idx === messages.length - 1 && !isUser;
+          const showKeyCta = !isUser && (msg.isKeyError || isKeySetupError(msg.content));
+          const time = msg.timestamp instanceof Date && !Number.isNaN(msg.timestamp.getTime())
+            ? msg.timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+
+          return isUser ? (
+            <div key={msg.id} className="flex flex-col items-end">
+              <div className="bg-[var(--surface-subtle)] border border-[var(--line)] rounded-lg px-3.5 py-2 text-sm text-[var(--fg)] max-w-[82%] whitespace-pre-wrap break-words">
+                {msg.content}
+              </div>
+              {time && <span className="font-mono tabular-nums text-[11px] text-[var(--fg-muted)] mt-1">{time}</span>}
+            </div>
+          ) : (
+            <div key={msg.id} className="space-y-1.5 max-w-[92%]">
+              <div className={`text-sm leading-relaxed whitespace-pre-wrap break-words ${msg.isError ? "bg-[var(--danger-soft)] border border-[var(--danger)]/30 text-[var(--danger)] rounded-lg px-3.5 py-2.5" : "text-[var(--fg)]"}`}>
+                {msg.content ? (
+                  <>
+                    {msg.content}
+                    {isStreamingThis && <span className="inline-block w-1.5 h-3.5 ml-1 align-middle bg-[var(--accent)] animate-pulse" />}
+                  </>
+                ) : (
+                  <span className="inline-flex items-center gap-2 text-xs text-[var(--fg-muted)]">
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    Thinking...
+                    Reading station data...
                   </span>
                 )}
+                {showKeyCta && (
+                  <div className="mt-2.5 pt-2.5 border-t border-[var(--line)] flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs text-[var(--fg-secondary)]">
+                      <AlertCircle className="w-3.5 h-3.5" />
+                      API key required
+                    </span>
+                    <Button type="button" size="sm" onClick={() => { setCustomKeyInput(getCustomApiKey()); setShowKeyConfig(true); }}>
+                      Configure key
+                    </Button>
+                  </div>
+                )}
               </div>
-              {msg.role === "user" && (
-                <div
-                  className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 mt-0.5 border-2 border-black dark:border-white shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] dark:shadow-[1px_1px_0px_0px_rgba(255,255,255,1)] bg-[#faf9f5] dark:bg-[#27272a]"
-                >
-                  <User className="w-3.5 h-3.5" style={{ color: "var(--app-text-3)" }} />
-                </div>
-              )}
-            </motion.div>
-          ))}
-        </AnimatePresence>
+              {time && <span className="block font-mono tabular-nums text-[11px] text-[var(--fg-muted)]">{time}</span>}
+            </div>
+          );
+        })}
       </div>
 
-      {/* Quick prompts */}
-      {messages.length === 0 && configured && (
-        <div className="flex flex-wrap gap-2 mb-4">
-          {QUICK_PROMPTS.map((p) => (
-            <button
-              key={p}
-              onClick={() => handleSend(p)}
-              disabled={streaming}
-              className="px-3 py-1.5 rounded-md text-[11px] font-extrabold uppercase border-2 border-black dark:border-white transition-all hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] dark:hover:shadow-[3px_3px_0px_0px_rgba(255,255,255,1)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] dark:active:shadow-[1px_1px_0px_0px_rgba(255,255,255,1)] disabled:opacity-50 cursor-pointer"
-              style={{
-                background: "var(--app-surface-2)",
-                color: "var(--app-text-1)",
-                boxShadow: "2px 2px 0px 0px var(--app-border)"
-              }}
-              data-testid={`quick-prompt-${p.slice(0, 20).toLowerCase().replace(/\s+/g, "-")}`}
-            >
-              {p}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Input */}
-      <div
-        className="flex items-end gap-2 p-2 rounded-md border-[3px] border-black dark:border-white shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] dark:shadow-[4px_4px_0px_0px_rgba(255,255,255,1)] mb-1"
-        style={{ background: "var(--app-surface)" }}
-      >
-        <textarea
-          ref={inputRef}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={configured ? "Ask about water quality..." : "Configure API key first..."}
-          disabled={!configured || streaming}
-          rows={1}
-          className="flex-1 resize-none bg-transparent text-[13px] px-2 py-1.5 outline-none placeholder:opacity-50 disabled:cursor-not-allowed font-semibold"
-          style={{ color: "var(--app-text-1)", maxHeight: "120px" }}
-          data-testid="chat-input"
-        />
-        <button
-          onClick={() => handleSend()}
-          disabled={!configured || streaming || !input.trim()}
-          className="w-8 h-8 rounded-md flex items-center justify-center shrink-0 border-[3px] border-black dark:border-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] dark:shadow-[2px_2px_0px_0px_rgba(255,255,255,1)] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] dark:hover:shadow-[3px_3px_0px_0px_rgba(255,255,255,1)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] dark:active:shadow-[1px_1px_0px_0px_rgba(255,255,255,1)] disabled:opacity-30 transition-all cursor-pointer"
-          style={{ background: "#2563eb", color: "#fff" }}
-          data-testid="send-message-btn"
-        >
+      <div className="pt-2 shrink-0">
+        <div className="bg-[var(--surface)] border border-[var(--line)] focus-within:border-[var(--line-strong)] rounded-lg p-2 flex items-end gap-2">
+          <textarea
+            ref={inputRef} value={input} rows={1} disabled={!configured || streaming} data-testid="chat-input"
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), handleSend())}
+            placeholder={configured ? "Ask about water safety, anomalies, or trends..." : "Configure an API key to send messages"}
+            className="flex-1 resize-none bg-transparent text-sm px-2 py-1.5 outline-none text-[var(--fg)] placeholder:text-[var(--fg-muted)] disabled:cursor-not-allowed max-h-32"
+          />
           {streaming ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
+            <Button type="button" variant="outline" size="sm" onClick={handleStop} aria-label="Stop generating" data-testid="send-message-btn">
+              <Square className="w-3.5 h-3.5 fill-current" />
+              <span>Stop</span>
+            </Button>
           ) : (
-            <Send className="w-4 h-4" />
+            <Button type="button" size="sm" onClick={() => handleSend()} disabled={!configured || !input.trim()} aria-label="Send message" data-testid="send-message-btn">
+              <ArrowUp className="w-3.5 h-3.5" />
+              <span>Send</span>
+            </Button>
           )}
-        </button>
+        </div>
       </div>
     </div>
   );

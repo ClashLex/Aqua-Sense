@@ -1,6 +1,6 @@
 # AquaSense 2.0 — TODO
 
-_Analysis date: 2026-10-18 · fixes applied 2026-10-18 · deploy hardening applied 2026-10-18 · branch `main`_
+_Analysis date: 2026-10-18 · fixes applied 2026-10-18 · UI/UX rewrite & component diet applied 2026-12-23 · branch `main`_
 
 Legend: `[x]` done · `[ ]` open. Priority: **P0** security/correctness → **P1** reliability/DX → **P2** product gaps.
 
@@ -48,12 +48,12 @@ Legend: `[x]` done · `[ ]` open. Priority: **P0** security/correctness → **P1
 ## P2 — Product gaps vs PRD & polish
 
 - [x] **Prediction horizon mismatch.** Forecast is now bucketed with an up-to-2-hour horizon (see P0), and README/walkthrough wording matches.
-- [ ] **Alerts page: notification timeline of all past events** (PRD 4.12), acknowledge-all, filter by sensor/severity.
-- [ ] **Analytics: sortable anomaly history columns** (PRD 4.8). Currently a static reverse-chronological feed.
-- [ ] **MetricCard sparkline** of the last ~10 readings (PRD 4.2) — count-up animation already exists.
+- [x] **Alerts page: acknowledge-all and filter by sensor/severity.** `Alerts.tsx` now includes `Active` / `Resolved` / `All` tabs, station and severity filters, and `Acknowledge all`.
+- [x] **Analytics: sortable anomaly history columns** (PRD 4.8). `Analytics.tsx` now renders a sortable `Table` (`Time`, `Station`, `Metric`, `Value`, `Severity`, `Status`) plus a station comparison table.
+- [x] **MetricCard sparkline** of recent readings (PRD 4.2). `MetricCard.tsx` now renders an inline SVG sparkline of the last 16 readings.
 - [ ] **Persist alerts/anomalies across reloads** (localStorage or backend). Today only Assistant chat history persists; anomalies and Copilot history reset on refresh.
-- [~] **Accessibility pass.** Done: `aria-label`s on icon-only controls (Copilot FAB/send, anomaly dismiss), `maximum-scale=1` removed from `index.html`. Remaining: status conveyed by color alone in places, `:focus-visible` audit.
-- [ ] **Dependency/component diet.** Only ~12 of ~60 `src/components/ui/*` files are imported. Unused direct deps: `@tanstack/react-query` (provider mounted, zero queries), `react-hook-form`, `zod`, `sonner`, `cmdk`, `vaul`, `embla-carousel`, `react-day-picker`, `input-otp`, `react-icons`, `date-fns`, `next-themes`. Remove or commit to using them; consider `knip` in CI.
+- [~] **Accessibility pass.** Done: `aria-label`s on icon-only controls (Copilot FAB/send, anomaly dismiss, theme toggle), `maximum-scale=1` removed from `index.html`, semantic status text shown alongside color. Remaining: full keyboard/`:focus-visible` audit.
+- [~] **Dependency/component diet.** Done: deleted 46 unused `src/components/ui/*` files (9 remain), removed unused `QueryClientProvider` from `App.tsx`, and removed `framer-motion` from UI components (CSS dropped 70.6%, JS dropped 26.3%). Remaining: prune unused npm packages from `artifacts/aquasense/package.json` (`@tanstack/react-query`, `framer-motion`, `react-hook-form`, `zod`, `sonner`, `cmdk`, `vaul`, `embla-carousel-react`, `react-day-picker`, `input-otp`, `react-icons`, `date-fns`, `next-themes`, unused `@radix-ui/*`) and consider `knip` in CI.
 - [~] **Housekeeping.** Done: `LICENSE` file added (MIT), `scratch/test_key.js` deleted, `deploy:cf` rename. Remaining: drop/justify the unused `@assets` alias (`vite.config.ts`); consolidate `onlyBuiltDependencies` / `allowBuilds` in `pnpm-workspace.yaml` for pnpm 11.
 
 ## Documentation drift — all fixed

@@ -1,121 +1,122 @@
 # AquaSense 2.0
 
-Smart Water Quality Monitoring Platform<br><br>
-v1 - https://github.com/ClashLex/Aqua-Sense
+Real-time smart water quality monitoring platform with IoT sensor simulation, anomaly detection, predictive analytics, and an AI assistant.
+
+v1: https://github.com/ClashLex/Aqua-Sense
+
 ## Overview
 
-AquaSense is a real-time smart water quality monitoring platform that uses IoT sensor simulation, AI-powered anomaly detection, and predictive analytics to monitor, detect anomalies, and predict unsafe water conditions. Includes an AI chatbot powered by free models via OpenRouter.
+AquaSense monitors 5 water quality parameters across 3 stations (`River Station A`, `Treatment Plant B`, `Distribution Point C`). It runs a correlated physics simulation locally and accepts live IoT readings over `POST /api/readings`. An embedded AI assistant (OpenRouter by default) has live access to current sensor snapshots and water quality scores.
 
 ## Features
 
-- **Live Dashboard** — Real-time readings for 5 water quality metrics across 3 monitoring stations
-- **AI Assistant** — Chat with an AI that has live access to your sensor data
-- **Floating Copilot** — Quick-access AI chat available on every page
-- **Anomaly Detection** — Triggers alerts after 3 consecutive unsafe readings (no false positives) and auto-resolves them after 3 safe readings
-- **Predictive Analytics** — Linear-regression forecasts (up to 2 hours) on 1h/6h/24h/7d trend ranges, anomaly history
-- **Alerts** — Active/resolved alerts with acknowledge workflow and detection rules
-- **Setup Guide** — Comprehensive IoT hardware, calibration, and API documentation
+- **Overview dashboard**: Live readings for 5 metrics across 3 stations, inline SVG sparklines, horizontal water quality score bar, real-time Recharts trend chart with safe-zone bands, station switcher, and crisis simulation (`Trigger crisis`).
+- **Predictive analytics**: Linear-regression forecasts (up to 2 hours) across `1h`, `6h`, `24h`, and `7d` ranges, side-by-side station comparison table, and a sortable anomaly history table.
+- **Alerts and thresholds**: Debounced alerting after 3 consecutive unsafe readings with auto-resolution after 3 safe readings, status tabs (`Active`, `Resolved`, `All`), station and severity filters, `Acknowledge all`, and a threshold rules table.
+- **AI assistant and floating copilot**: Streaming chat with live sensor context injection, server-side key proxying (`/api/chat`), and browser `localStorage` key fallback for static hosting.
+- **Setup guide**: 4-tab technical reference (`Overview`, `Hardware`, `REST API`, `AI setup`) with copyable ESP32, cURL, and `.env` snippets.
 
-## Metrics Monitored
+## Metrics monitored
 
-| Metric | Safe Range | Warning | Danger |
-|--------|------------|---------|--------|
-| pH Level | 6.5 – 8.5 | 6.0–6.5 or 8.5–9.0 | < 6.0 or > 9.0 |
-| Turbidity | < 4 NTU | 4–10 NTU | > 10 NTU |
-| Temperature | 15 – 25 C | 25–35 C | > 35 C |
-| Dissolved Oxygen | > 6 mg/L | 4–6 mg/L | < 4 mg/L |
-| TDS | < 500 ppm | 500–1000 ppm | > 1000 ppm |
+| Metric | Safe range | Warning | Danger |
+| --- | --- | --- | --- |
+| pH Level | 6.5 to 8.5 | 6.0 to 6.5 or 8.5 to 9.0 | < 6.0 or > 9.0 |
+| Turbidity | < 4 NTU | 4 to 10 NTU | > 10 NTU |
+| Temperature | 15 to 25 °C | 25 to 35 °C | > 35 °C |
+| Dissolved Oxygen | > 6 mg/L | 4 to 6 mg/L | < 4 mg/L |
+| TDS | < 500 ppm | 500 to 1000 ppm | > 1000 ppm |
 
-## Tech Stack
+## Tech stack
 
 | Layer | Technology |
-|-------|------------|
-| Frontend | React 19 + Vite 7 |
-| Styling | Tailwind CSS v4 |
+| --- | --- |
+| Frontend | React 19 + Vite 7 + TypeScript |
+| Styling | Tailwind CSS v4 (light and dark tokens) |
+| UI primitives | Radix UI (9 kept primitives in `src/components/ui/`) |
 | Charts | Recharts |
-| Animations | Framer Motion |
 | Icons | Lucide React |
-| Routing | wouter |
-| AI | OpenRouter (Gemini 2.5 Flash free) |
+| Routing | wouter (path routing + automatic hash fallback for standalone HTML) |
+| Edge API | Cloudflare Workers (`src/worker.ts`, `wrangler.jsonc`) |
+| AI | OpenRouter (`google/gemini-2.5-flash:free` default) |
 
-## Getting Started
+## Getting started
 
 ### Prerequisites
 
-- Node.js 20.19+ (or 22.12+ — the repo's `.nvmrc` pins Node 22)
+- Node.js 20.19+ or 22.12+ (`.nvmrc` pins Node 22)
 - pnpm (`npm install -g pnpm`)
 
 ### Installation
 
 ```bash
-# Clone the repository
-git clone <your-repo-url>
-cd Aqua-Sense-main
-
-# Install dependencies
+git clone https://github.com/ClashLex/Aqua-Sense.git
+cd Aqua-Sense
 pnpm install
 
-# Configure AI (optional but recommended)
+# Optional: configure server-side AI key for local dev
 cp artifacts/aquasense/.env.example artifacts/aquasense/.env
-# Edit .env and add your free API key from openrouter.ai
 
-# Start the dev server
 pnpm dev
 ```
 
-The app opens at `http://localhost:5173`.
+The app runs at `http://localhost:5173`.
 
-### AI Setup (Free, 2 minutes)
+### AI setup
 
-1. Sign up at [openrouter.ai](https://openrouter.ai) (no credit card needed)
-2. Create an API key in the dashboard
-3. Create `artifacts/aquasense/.env` (the key is read server-side only — the Vite dev proxy and the Cloudflare Worker — and is never shipped to the browser):
-   ```
+1. Create a free API key at [openrouter.ai](https://openrouter.ai).
+2. Add it to `artifacts/aquasense/.env` (read server-side only by the Vite dev proxy and Cloudflare Worker, never shipped in the client bundle):
+   ```env
    AI_API_KEY=sk-or-v1-your-key-here
    VITE_AI_MODEL=google/gemini-2.5-flash:free
    ```
-4. Restart the dev server
+3. Restart `pnpm dev`.
 
-On deployments without the API proxy (plain static hosting), paste your key into the in-app key dialog instead — it is stored in your browser's localStorage and used for direct calls.
+On static hosting without `/api/chat`, open **Assistant** and enter your key in the in-app **API key** dialog (stored only in your browser's `localStorage`). See [api.md](api.md) for details.
 
-See `api.md` for full setup details.
-
-### Build for Production
+### Scripts
 
 ```bash
-pnpm build
-pnpm preview
+pnpm dev        # Start Vite dev server with local /api/readings and /api/chat middleware
+pnpm typecheck  # Type-check frontend and Worker code
+pnpm build      # Build production assets into artifacts/aquasense/dist/public
+pnpm preview    # Preview the built static bundle
+pnpm deploy:cf  # Build and deploy Cloudflare Worker + static assets
 ```
 
-## Project Structure
+## Project structure
 
-```
-Aqua-Sense-main/
+```text
+Aqua-Sense/
+├── src/
+│   ├── worker.ts               # Cloudflare Worker (/api/readings, /api/chat, static assets)
+│   └── readings.ts             # Shared reading validation and query helpers
 ├── artifacts/
-│   └── aquasense/              # Main frontend application
+│   └── aquasense/              # Frontend workspace package
 │       ├── src/
-│       │   ├── components/     # UI components (MetricCard, charts, sidebar, CopilotChat)
-│       │   ├── contexts/       # SensorDataContext (physics engine), ThemeContext
+│       │   ├── components/     # Sidebar, TopBar, MetricCard, RealTimeChart, SensorMap, CopilotChat, ui/
+│       │   ├── contexts/       # SensorDataContext (physics engine + API polling), ThemeContext
 │       │   ├── hooks/          # useSensorData, use-mobile, use-toast
-│       │   ├── lib/            # ai-client.ts (streaming AI integration)
-│       │   ├── pages/          # Dashboard, Analytics, Alerts, Assistant, Guide
-│       │   └── utils/          # Thresholds, anomaly engine, linear regression
+│       │   ├── lib/            # ai-client.ts (SSE streaming + backend probe), utils.ts
+│       │   ├── pages/          # Dashboard, Analytics, Alerts, Assistant, Guide, not-found
+│       │   └── utils/          # thresholds, anomalyEngine, score, linearRegression, sensorModels, syntheticHistory
 │       ├── .env.example        # AI configuration template
-│       ├── vite.config.ts
+│       ├── vite.config.ts      # Vite 7 config + dev /api middleware
 │       └── package.json
-├── api.md                      # API connection guide
-├── walkthrough.md              # Hosting/deployment guide
-├── attached_assets/            # Product requirements document
-├── package.json                # Root workspace
+├── api.md                      # OpenRouter AI setup guide
+├── walkthrough.md              # Hosting and deployment walkthrough
+├── TODO.md                     # Engineering status and open items
+├── wrangler.jsonc              # Cloudflare Worker configuration
+├── package.json                # Root workspace scripts
 ├── pnpm-workspace.yaml
 └── tsconfig.json
 ```
 
 ## Documentation
 
-- **[api.md](api.md)** — How to connect a free AI API via OpenRouter
-- **[walkthrough.md](walkthrough.md)** — Deploy to Vercel, Netlify, Cloudflare, Docker, or self-host
+- [api.md](api.md): Configure OpenRouter AI keys locally and on static hosts.
+- [walkthrough.md](walkthrough.md): Deploy to Vercel, Netlify, Cloudflare Pages/Workers, Docker, or GitHub Pages.
+- [TODO.md](TODO.md): Tracked engineering tasks, completed fixes, and remaining backlog.
 
 ## License
 
-MIT License
+MIT License. See [LICENSE](LICENSE).

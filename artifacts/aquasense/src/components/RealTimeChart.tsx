@@ -1,336 +1,199 @@
-import { useState } from "react";
-import { WifiOff } from "lucide-react";
+import { useMemo, useState } from "react";
 import {
-  LineChart, Line, XAxis, YAxis, CartesianGrid,
-  Tooltip, ResponsiveContainer, TooltipProps,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  ReferenceArea,
+  TooltipProps,
 } from "recharts";
-import { MetricType } from "../utils/thresholds";
+import { MetricType, THRESHOLDS, getStatus, StatusType } from "../utils/thresholds";
 import { MetricHistory } from "../hooks/useSensorData";
-import { useTheme } from "../contexts/ThemeContext";
 
-// ── Palette ─────────────────────────────────────────────────────────────────
-
-const METRIC_COLORS: Record<MetricType, string> = {
-  pH:          "#2563eb",   // blue
-  Turbidity:   "#0d9488",   // teal
-  Temperature: "#f59e0b",   // amber
-  DO:          "#f43f5e",   // rose
-  TDS:         "#7c3aed",   // violet
+const METRIC_META: Record<
+  MetricType,
+  {
+    label: string;
+    short: string;
+    unit: string;
+    decimals: number;
+    safeLabel: string;
+    safeBand: [number, number];
+    defaultDomain: [number, number];
+  }
+> = {
+  pH: { label: "pH", short: "pH", unit: "", decimals: 2, safeLabel: "6.5–8.5", safeBand: [6.5, 8.5], defaultDomain: [5.5, 9.5] },
+  Turbidity: { label: "Turbidity", short: "Turbidity", unit: " NTU", decimals: 1, safeLabel: "≤4.0 NTU", safeBand: [0, 4], defaultDomain: [0, 12] },
+  Temperature: { label: "Temperature", short: "Temp", unit: "°C", decimals: 1, safeLabel: "15–25°C", safeBand: [15, 25], defaultDomain: [10, 36] },
+  DO: { label: "Dissolved Oxygen", short: "DO", unit: " mg/L", decimals: 1, safeLabel: "≥6.0 mg/L", safeBand: [6, 12], defaultDomain: [2, 12] },
+  TDS: { label: "TDS", short: "TDS", unit: " ppm", decimals: 0, safeLabel: "≤500 ppm", safeBand: [0, 500], defaultDomain: [0, 1100] },
 };
 
-const METRIC_LABELS: Record<MetricType, string> = {
-  pH:          "pH",
-  Turbidity:   "Turbidity",
-  Temperature: "Temperature",
-  DO:          "Dissolved O₂",
-  TDS:         "TDS",
-};
-
-const METRIC_UNITS: Record<MetricType, string> = {
-  pH:          "",
-  Turbidity:   " NTU",
-  Temperature: "°C",
-  DO:          " mg/L",
-  TDS:         " ppm",
-};
-
-const STATUS_COLORS: Record<string, string> = {
-  SAFE:    "#16a34a",
-  WARNING: "#d97706",
-  DANGER:  "#dc2626",
+const STATUS_COLOR: Record<StatusType, { label: string; color: string }> = {
+  SAFE: { label: "Safe", color: "var(--safe)" },
+  WARNING: { label: "Warning", color: "var(--warning)" },
+  DANGER: { label: "Danger", color: "var(--danger)" },
 };
 
 const METRICS: MetricType[] = ["pH", "Turbidity", "Temperature", "DO", "TDS"];
-
-// ── Types ────────────────────────────────────────────────────────────────────
 
 interface RealTimeChartProps {
   history: MetricHistory;
   offline?: boolean;
 }
 
-interface ChartPoint {
-  t: number;
-  pH: number;
-  Turbidity: number;
-  Temperature: number;
-  DO: number;
-  TDS: number;
-  [key: string]: number;
-}
-
-// ── Custom Tooltip ───────────────────────────────────────────────────────────
-
-function CustomTooltip({ active, payload, label }: TooltipProps<number, string>) {
+function ChartTooltip({
+  active,
+  payload,
+  label,
+  metric,
+  total,
+}: TooltipProps<number, string> & { metric: MetricType; total: number }) {
   if (!active || !payload?.length) return null;
+  const meta = METRIC_META[metric];
+  const val = typeof payload[0]?.value === "number" ? payload[0].value : 0;
+  const st = STATUS_COLOR[getStatus(metric, val)];
+  const secsAgo = Math.max(0, (total - 1 - Number(label)) * 3);
+  const timeText = secsAgo === 0 ? "Now" : secsAgo < 60 ? `-${secsAgo}s` : `-${Math.floor(secsAgo / 60)}m ${secsAgo % 60}s`;
 
   return (
-    <div
-      style={{
-        background:   "var(--app-surface)",
-        border:       "3px solid var(--app-border)",
-        borderRadius: 6,
-        padding:      "10px 14px",
-        boxShadow:    "3px 3px 0px 0px var(--app-border)",
-        minWidth:     160,
-      }}
-    >
-      <p
-        style={{
-          fontSize:     10,
-          fontFamily:   "DM Mono, monospace",
-          color:        "var(--app-text-3)",
-          marginBottom: 8,
-          letterSpacing: "0.04em",
-          fontWeight:   700,
-        }}
-      >
-        T-{(60 - Number(label)) * 3}s ago
-      </p>
-      {payload.map((entry) => {
-        const metric = entry.dataKey as MetricType;
-        const color  = METRIC_COLORS[metric] ?? entry.color;
-        const unit   = METRIC_UNITS[metric] ?? "";
-        const val    = typeof entry.value === "number" ? entry.value : 0;
-        return (
-          <div
-            key={metric}
-            className="flex items-center justify-between gap-4"
-            style={{ marginBottom: 5 }}
-          >
-            <div className="flex items-center gap-1.5">
-              <span
-                style={{
-                  display:      "inline-block",
-                  width:        8,
-                  height:       8,
-                  borderRadius: "50%",
-                  background:   color,
-                  border:       "1.5px solid var(--app-border)",
-                  flexShrink:   0,
-                }}
-              />
-              <span
-                style={{
-                  fontSize:   11,
-                  color:      "var(--app-text-1)",
-                  fontFamily: "var(--app-font-sans)",
-                  fontWeight: 700,
-                }}
-              >
-                {METRIC_LABELS[metric]}
-              </span>
-            </div>
-            <span
-              style={{
-                fontSize:   11,
-                fontFamily: "DM Mono, monospace",
-                fontWeight: 700,
-                color:      "var(--app-text-1)",
-              }}
-            >
-              {val.toFixed(metric === "TDS" ? 0 : 2)}{unit}
-            </span>
-          </div>
-        );
-      })}
+    <div className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 text-xs">
+      <div className="flex items-center justify-between gap-4 font-mono text-[11px] tabular-nums">
+        <span className="text-[var(--fg-muted)]">{timeText}</span>
+        <span style={{ color: st.color }}>{st.label}</span>
+      </div>
+      <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[var(--fg)]">
+        {val.toFixed(meta.decimals)}
+        {meta.unit}
+      </div>
     </div>
   );
 }
 
-// ── Main Component ───────────────────────────────────────────────────────────
-
 export function RealTimeChart({ history, offline = false }: RealTimeChartProps) {
-  const { theme } = useTheme();
-  const isDark    = theme === "dark";
+  const [activeMetric, setActiveMetric] = useState<MetricType>("pH");
+  const meta = METRIC_META[activeMetric];
+  const series = history[activeMetric] ?? [];
+  const latestVal = series.length > 0 ? series[series.length - 1] : 0;
+  const latestStatus = getStatus(activeMetric, latestVal);
 
-  const [visible, setVisible] = useState<Record<MetricType, boolean>>({
-    pH: true, Turbidity: true, Temperature: true, DO: true, TDS: false,
-  });
+  const data = useMemo(
+    () => series.map((v, i) => ({ t: i, value: Number(v.toFixed(3)) })),
+    [series],
+  );
 
-  const toggleMetric = (m: MetricType) =>
-    setVisible((prev) => ({ ...prev, [m]: !prev[m] }));
+  const yDomain: [number, number] = useMemo(() => {
+    if (series.length === 0) return meta.defaultDomain;
+    const rawMin = Math.min(...series, meta.safeBand[0]);
+    const rawMax = Math.max(...series, meta.safeBand[1]);
+    const pad = Math.max((rawMax - rawMin) * 0.14, activeMetric === "pH" ? 0.4 : 1);
+    const nonNeg = activeMetric === "Turbidity" || activeMetric === "TDS" || activeMetric === "DO";
+    return [
+      Math.max(nonNeg ? 0 : -Infinity, Math.floor((rawMin - pad) * 10) / 10),
+      Math.ceil((rawMax + pad) * 10) / 10,
+    ];
+  }, [series, meta, activeMetric]);
 
-  // Build chart data
-  const data: ChartPoint[] = Array.from({ length: history.pH.length }, (_, i) => {
-    const point: ChartPoint = { t: i, pH: 0, Turbidity: 0, Temperature: 0, DO: 0, TDS: 0 };
-    for (const m of METRICS) point[m] = Number(history[m][i]?.toFixed(3) ?? 0);
-    return point;
-  });
-
-  // Subtle horizontal grid: adapt for dark / light
-  const gridColor = isDark ? "rgba(255,255,255,0.15)" : "rgba(0,0,0,0.10)";
-  const tickColor = isDark ? "#e4e4e7" : "#0a0a0c";
+  const safeLow = THRESHOLDS[activeMetric].minWarning ?? meta.safeBand[0];
+  const safeHigh =
+    activeMetric === "DO" ? yDomain[1] : (THRESHOLDS[activeMetric].maxWarning ?? meta.safeBand[1]);
+  const strokeColor =
+    !offline && latestStatus === "DANGER"
+      ? "var(--danger)"
+      : !offline && latestStatus === "WARNING"
+        ? "var(--warning)"
+        : "var(--chart-line)";
 
   return (
     <div
-      className="rounded-md border-[3px] border-black dark:border-white relative shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] dark:shadow-[4px_4px_0px_0px_rgba(255,255,255,1)]"
-      style={{
-        background:   "var(--app-surface)",
-        opacity:      offline ? 0.55 : 1,
-      }}
+      className="relative flex h-full flex-col rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4"
       data-testid="realtime-chart"
     >
-
-      {/* Offline overlay */}
-      {offline && (
-        <div
-          className="absolute inset-0 flex items-center justify-center rounded-md z-10 border-[3px] border-black dark:border-white"
-          style={{ background: "var(--app-surface)" }}
-        >
-          <div className="flex flex-col items-center gap-2" style={{ color: "var(--app-text-3)" }}>
-            <WifiOff className="w-8 h-8" />
-            <span className="text-xs font-bold uppercase tracking-wider">Sensor Offline</span>
-          </div>
-        </div>
-      )}
-
-      {/* ── Header ── */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-4"
-        style={{ borderBottom: "3px solid var(--app-border)" }}
-      >
-        {/* Title */}
-        <div>
-          <h3
-            className="text-sm font-extrabold uppercase tracking-wide"
-            style={{ color: "var(--app-text-1)", fontFamily: "var(--app-font-display)" }}
-          >
-            Live Sensor Readings
-          </h3>
-          <p
-            className="text-[11px] mt-0.5 font-bold"
-            style={{ color: "var(--app-text-3)", fontFamily: "DM Mono, monospace" }}
-          >
-            {history.pH.length} data points · 3s interval
-          </p>
-        </div>
-
-        {/* Toggle pills */}
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Metric toggles">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex rounded-md border border-[var(--line)] bg-[var(--bg)] p-0.5">
           {METRICS.map((m) => {
-            const isOn = visible[m];
+            const active = activeMetric === m;
             return (
               <button
                 key={m}
-                onClick={() => toggleMetric(m)}
-                className="flex items-center gap-1.5 px-3 py-1 rounded-md text-[11px] font-extrabold uppercase border-2 transition-all hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_var(--app-border)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-[1px_1px_0px_0px_var(--app-border)]"
-                style={{
-                  background: isOn ? METRIC_COLORS[m] : "var(--app-surface-2)",
-                  color:      isOn ? "#ffffff"        : "var(--app-text-1)",
-                  borderColor: "var(--app-border)",
-                  boxShadow: isOn ? "2px 2px 0px 0px var(--app-border)" : "1px 1px 0px 0px var(--app-border)",
-                }}
+                type="button"
+                onClick={() => setActiveMetric(m)}
                 data-testid={`toggle-metric-${m.toLowerCase()}`}
+                className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                  active
+                    ? "bg-[var(--surface)] text-[var(--fg)]"
+                    : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                }`}
               >
-                {m}
+                {METRIC_META[m].short}
               </button>
             );
           })}
         </div>
+
+        <div className="flex items-baseline gap-2 font-mono tabular-nums">
+          <span className="text-sm font-semibold text-[var(--fg)]">
+            {offline ? "—" : latestVal.toFixed(meta.decimals)}
+            {!offline && meta.unit && (
+              <span className="text-xs font-normal text-[var(--fg-muted)]">{meta.unit}</span>
+            )}
+          </span>
+          <span className="text-[11px] text-[var(--fg-muted)]">Safe {meta.safeLabel}</span>
+        </div>
       </div>
 
-      {/* ── Chart ── */}
-      <div className="px-2 pt-4 pb-3">
-        <ResponsiveContainer width="100%" height={280}>
-          <LineChart
-            data={data}
-            margin={{ top: 8, right: 20, bottom: 24, left: -8 }}
-          >
-            {/* Only horizontal grid lines, no vertical */}
-            <CartesianGrid
-              strokeDasharray="0"
-              stroke={gridColor}
-              strokeWidth={1.5}
-              vertical={false}
-              horizontal={true}
-            />
+      <div className="relative flex-1">
+        {offline && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center rounded-md bg-[var(--surface)]/85">
+            <span className="font-mono text-xs text-[var(--fg-muted)]">
+              Sensor offline · telemetry paused
+            </span>
+          </div>
+        )}
 
+        <ResponsiveContainer width="100%" height={240}>
+          <LineChart data={data} margin={{ top: 6, right: 8, bottom: 4, left: -8 }}>
+            <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 2" vertical={false} />
+            <ReferenceArea y1={safeLow} y2={safeHigh} fill="var(--safe-soft)" fillOpacity={0.75} />
             <XAxis
               dataKey="t"
-              tick={{ fill: tickColor, fontSize: 10, fontFamily: "DM Mono", fontWeight: 700 }}
+              tick={{ fill: "var(--fg-muted)", fontSize: 11, fontFamily: "var(--font-mono)" }}
               tickLine={false}
               axisLine={false}
+              interval={9}
               tickFormatter={(v) => {
-                const secsAgo = (60 - Number(v)) * 3;
-                if (secsAgo === 0)   return "now";
-                if (secsAgo === 180) return "-3m";
+                const secsAgo = Math.max(0, (series.length - 1 - Number(v)) * 3);
+                if (secsAgo === 0) return "now";
                 if (secsAgo % 60 === 0) return `-${secsAgo / 60}m`;
                 return "";
               }}
-              interval={9}
-              label={{
-                value:     "← older                                               newer →",
-                position:  "insideBottom",
-                offset:    -12,
-                fill:      tickColor,
-                fontSize:  9,
-                fontFamily: "DM Mono",
-                fontWeight: 700,
-              }}
             />
-
             <YAxis
-              tick={{ fill: tickColor, fontSize: 10, fontFamily: "DM Mono", fontWeight: 700 }}
+              domain={yDomain}
+              tick={{ fill: "var(--fg-muted)", fontSize: 11, fontFamily: "var(--font-mono)" }}
               tickLine={false}
               axisLine={false}
-              width={36}
+              width={42}
+              tickFormatter={(v: number) => (activeMetric === "TDS" ? `${Math.round(v)}` : v.toFixed(1))}
             />
-
             <Tooltip
-              content={<CustomTooltip />}
-              cursor={{
-                stroke:      isDark ? "rgba(255,255,255,0.2)" : "rgba(0,0,0,0.15)",
-                strokeWidth: 1.5,
-                strokeDasharray: "4 3",
-              }}
+              content={<ChartTooltip metric={activeMetric} total={series.length} />}
+              cursor={{ stroke: "var(--line-strong)", strokeWidth: 1, strokeDasharray: "3 3" }}
             />
-
-            {METRICS.map((m) =>
-              visible[m] ? (
-                <Line
-                  key={m}
-                  type="monotone"
-                  dataKey={m}
-                  stroke={METRIC_COLORS[m]}
-                  strokeWidth={2.5}
-                  dot={false}
-                  isAnimationActive={false}
-                  name={METRIC_LABELS[m]}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              ) : null,
-            )}
+            <Line
+              type="monotone"
+              dataKey="value"
+              stroke={strokeColor}
+              strokeWidth={1.75}
+              dot={false}
+              activeDot={{ r: 3.5, fill: strokeColor, stroke: "var(--surface)", strokeWidth: 1.5 }}
+              isAnimationActive={false}
+            />
           </LineChart>
         </ResponsiveContainer>
-      </div>
-
-      {/* ── Legend strip ── */}
-      <div
-        className="flex flex-wrap gap-x-4 gap-y-1 px-5 pb-4"
-        style={{ borderTop: "3px solid var(--app-border)" }}
-      >
-        {METRICS.filter((m) => visible[m]).map((m) => (
-          <div key={m} className="flex items-center gap-1.5 pt-3">
-            <svg width="18" height="4" className="shrink-0">
-              <line x1="0" y1="2" x2="18" y2="2" stroke={METRIC_COLORS[m]} strokeWidth="3" strokeLinecap="round" />
-            </svg>
-            <span
-              style={{
-                fontSize:   11,
-                color:      "var(--app-text-1)",
-                fontFamily: "var(--app-font-sans)",
-                fontWeight: 700,
-              }}
-            >
-              {METRIC_LABELS[m]}
-              <span style={{ color: "var(--app-text-3)", marginLeft: 3, fontFamily: "var(--app-font-mono)" }}>
-                {METRIC_UNITS[m] || ""}
-              </span>
-            </span>
-          </div>
-        ))}
       </div>
     </div>
   );
