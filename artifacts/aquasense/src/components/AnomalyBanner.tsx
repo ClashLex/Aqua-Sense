@@ -1,5 +1,3 @@
-import { motion, AnimatePresence } from "framer-motion";
-import { AlertTriangle, X } from "lucide-react";
 import { AnomalyEvent } from "../utils/anomalyEngine";
 
 interface AnomalyBannerProps {
@@ -7,62 +5,84 @@ interface AnomalyBannerProps {
   onDismiss: (id: string) => void;
 }
 
+const SEVERITY_TONE: Record<
+  AnomalyEvent["severity"],
+  { bg: string; border: string; text: string }
+> = {
+  CRITICAL: {
+    bg: "var(--danger-soft)",
+    border: "color-mix(in srgb, var(--danger) 30%, transparent)",
+    text: "var(--danger)",
+  },
+  HIGH: {
+    bg: "var(--warning-soft)",
+    border: "color-mix(in srgb, var(--warning) 30%, transparent)",
+    text: "var(--warning)",
+  },
+  MEDIUM: {
+    bg: "var(--warning-soft)",
+    border: "color-mix(in srgb, var(--warning) 30%, transparent)",
+    text: "var(--warning)",
+  },
+  LOW: {
+    bg: "var(--accent-soft)",
+    border: "color-mix(in srgb, var(--accent) 30%, transparent)",
+    text: "var(--accent)",
+  },
+};
+
+function formatTime(ts: Date | string): string {
+  const d = ts instanceof Date ? ts : new Date(ts);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
 export function AnomalyBanner({ anomalies, onDismiss }: AnomalyBannerProps) {
   const active = anomalies.filter((a) => !a.resolved);
+  if (active.length === 0) return null;
 
   return (
     <div className="space-y-2" data-testid="anomaly-banners">
-      <AnimatePresence>
-        {active.slice(0, 3).map((anomaly) => (
-          <motion.div
+      {active.slice(0, 3).map((anomaly) => {
+        const tone = SEVERITY_TONE[anomaly.severity] ?? SEVERITY_TONE.CRITICAL;
+        const timeStr = formatTime(anomaly.timestamp);
+
+        return (
+          <div
             key={anomaly.id}
-            initial={{ opacity: 0, y: -12, scaleY: 0.9 }}
-            animate={{ opacity: 1, y: 0, scaleY: 1, x: [0, -6, 6, -3, 3, 0] }}
-            exit={{ opacity: 0, y: -8, scaleY: 0.95 }}
-            transition={{
-              opacity: { duration: 0.25 },
-              y:       { duration: 0.25 },
-              scaleY:  { duration: 0.25 },
-              x:       { duration: 0.45, delay: 0.25 },
-            }}
-            className="relative overflow-hidden rounded-md px-4 py-3 border-[3px] border-black dark:border-white flex items-center gap-3 shadow-[3px_3px_0px_0px_#dc2626]"
-            style={{
-              background:   "var(--app-surface)",
-            }}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-xs"
+            style={{ backgroundColor: tone.bg, borderColor: tone.border }}
             data-testid={`anomaly-banner-${anomaly.id}`}
           >
-            <AlertTriangle className="w-5 h-5 text-[#dc2626] shrink-0" />
-
-            <div className="flex-1 min-w-0">
-              <span className="text-[#dc2626] text-xs font-extrabold uppercase tracking-wide">Anomaly detected</span>
-              <span className="text-xs ml-2 font-bold" style={{ color: "var(--app-text-1)" }}>
-                {anomaly.threshold} at {anomaly.sensor}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+              <span className="font-mono font-semibold" style={{ color: tone.text }}>
+                {anomaly.severity}
+              </span>
+              <span className="font-medium text-[var(--fg)]">{anomaly.sensor}</span>
+              <span className="font-mono tabular-nums" style={{ color: tone.text }}>
+                {anomaly.threshold}
               </span>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <span
-                className="text-[10px] font-extrabold px-2 py-0.5 rounded-md border-2 border-black dark:border-white"
-                style={{
-                  color:      "#b91c1c",
-                  background: "#fee2e2",
-                }}
-              >
-                {anomaly.severity}
-              </span>
+            <div className="flex shrink-0 items-center gap-3">
+              {timeStr && (
+                <span className="font-mono text-[11px] tabular-nums text-[var(--fg-muted)]">
+                  {timeStr}
+                </span>
+              )}
               <button
+                type="button"
                 onClick={() => onDismiss(anomaly.id)}
-                className="transition-colors p-0.5"
-                style={{ color: "var(--app-text-3)" }}
+                className="text-xs font-medium text-[var(--fg-muted)] transition-colors hover:text-[var(--fg)]"
                 aria-label="Dismiss alert"
                 data-testid={`dismiss-anomaly-${anomaly.id}`}
               >
-                <X className="w-4 h-4" />
+                Dismiss
               </button>
             </div>
-          </motion.div>
-        ))}
-      </AnimatePresence>
+          </div>
+        );
+      })}
     </div>
   );
 }

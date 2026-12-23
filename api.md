@@ -45,10 +45,10 @@ pnpm dev
 That's it! The AI features are now active. You can click **Assistant** in the sidebar to start chatting, and it will have live access to your sensor data.
 
 **Static hosting (Vercel, Netlify, GitHub Pages) has no server component**, so
-`/api/chat` does not exist there. The Assistant detects this and shows an
-in-app key dialog — paste your key there once and it is stored in your browser's
-localStorage only. To keep the key server-side in production, deploy the
-Cloudflare Worker (`pnpm deploy:cf`, see `walkthrough.md`).
+`/api/chat` does not exist there. Open **Assistant** and click **API key** to
+paste your key once (stored in your browser's `localStorage` only). To keep the
+key server-side in production, deploy the Cloudflare Worker (`pnpm deploy:cf`,
+see `walkthrough.md`).
 
 ---
 

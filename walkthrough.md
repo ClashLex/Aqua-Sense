@@ -144,11 +144,11 @@ The repo ships a Cloudflare Worker (`src/worker.ts` + `wrangler.jsonc`) that
 serves the built assets and proxies `/api/chat` and `/api/readings`.
 
 1. Fill in `artifacts/aquasense/.env` with your key:
+   ```env
+   AI_API_KEY=sk-or-v1-your-key
+   VITE_AI_MODEL=google/gemini-2.5-flash:free
    ```
-   AI_API_KEY = sk-or-v1-your-key
-   VITE_AI_MODEL = google/gemini-2.5-flash:free
-   ```
-   (`AI_API_KEY` has no `VITE_` prefix on purpose — `VITE_*` variables are
+   (`AI_API_KEY` has no `VITE_` prefix on purpose: `VITE_*` variables are
    inlined into the client bundle.)
 2. Authenticate wrangler once: `npx wrangler login`
 3. Deploy from the repo root:
@@ -283,7 +283,7 @@ Cloudflare Worker (Option 3) for a server-side key.
 3. **Test dark/light mode** — Toggle in the top bar
 4. **Check mobile view** — Resize browser to verify responsive layout
 5. **Verify sensors work** — Dashboard should show live updating readings
-6. **Check alerts** — Click "Demo: Trigger Alert" to verify anomaly detection
+6. **Check alerts** — Click "Trigger crisis" to verify anomaly detection
 
 ---
 
