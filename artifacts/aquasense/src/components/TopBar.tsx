@@ -1,5 +1,9 @@
 import { Link } from "wouter";
-import { Bell, Moon, Sun } from "lucide-react";
+import {
+  AlertsIcon as Bell,
+  MoonIcon as Moon,
+  SunIcon as Sun,
+} from "@/components/icons/AquaIcons";
 import { useTheme } from "../contexts/ThemeContext";
 
 interface TopBarProps {

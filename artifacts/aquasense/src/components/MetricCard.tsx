@@ -1,4 +1,23 @@
 import { MetricType, StatusType } from "../utils/thresholds";
+import { useTheme } from "../contexts/ThemeContext";
+import SpotlightCard from "@/components/reactbits/SpotlightCard";
+import {
+  PhIcon,
+  TurbidityIcon,
+  TemperatureIcon,
+  OxygenIcon,
+  TdsIcon,
+  type AquaIconProps,
+} from "@/components/icons/AquaIcons";
+import type { ComponentType } from "react";
+
+const METRIC_ICONS: Record<MetricType, ComponentType<AquaIconProps>> = {
+  pH: PhIcon,
+  Turbidity: TurbidityIcon,
+  Temperature: TemperatureIcon,
+  DO: OxygenIcon,
+  TDS: TdsIcon,
+};
 
 interface MetricCardProps {
   metric: MetricType;
@@ -9,6 +28,8 @@ interface MetricCardProps {
   index?: number;
   offline?: boolean;
   history?: number[];
+  selected?: boolean;
+  onSelect?: () => void;
 }
 
 const DECIMALS: Record<MetricType, number> = {
@@ -27,10 +48,10 @@ const SAFE_RANGES: Record<MetricType, string> = {
   TDS: "≤500 ppm",
 };
 
-const STATUS_META: Record<StatusType, { label: string; color: string }> = {
-  SAFE: { label: "Safe", color: "var(--safe)" },
-  WARNING: { label: "Warning", color: "var(--warning)" },
-  DANGER: { label: "Danger", color: "var(--danger)" },
+const STATUS_META: Record<StatusType, { label: string; color: string; spotHex: string }> = {
+  SAFE: { label: "Safe", color: "var(--safe)", spotHex: "#27b5bc" },
+  WARNING: { label: "Warning", color: "var(--warning)", spotHex: "#f59e0b" },
+  DANGER: { label: "Danger", color: "var(--danger)", spotHex: "#ef4444" },
 };
 
 function Sparkline({ data, color, offline }: { data: number[]; color: string; offline: boolean }) {
@@ -88,10 +109,13 @@ export function MetricCard({
   status,
   offline = false,
   history = [],
+  selected = false,
+  onSelect,
 }: MetricCardProps) {
+  const { theme } = useTheme();
   const isDanger = !offline && status === "DANGER";
   const statusInfo = offline
-    ? { label: "Offline", color: "var(--fg-muted)" }
+    ? { label: "Offline", color: "var(--fg-muted)", spotHex: "#64748b" }
     : STATUS_META[status];
   const sparkColor = offline
     ? "var(--line-strong)"
@@ -102,15 +126,47 @@ export function MetricCard({
         : "var(--chart-line)";
 
   return (
-    <div
-      className="flex flex-col justify-between gap-2.5 rounded-lg border bg-[var(--surface)] p-4"
+    <SpotlightCard
+      theme={theme}
+      spotlightColor={statusInfo.spotHex}
+      intensity={0.22}
+      spotlightSize={180}
+      borderGlow={selected ? 0.55 : 0.35}
+      ambient={false}
+      flare={false}
+      grain={0}
+      role={onSelect ? "button" : undefined}
+      tabIndex={onSelect ? 0 : undefined}
+      onClick={onSelect}
+      onKeyDown={(e) => {
+        if (onSelect && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          onSelect();
+        }
+      }}
+      aria-pressed={onSelect ? selected : undefined}
+      className={`flex flex-col justify-between gap-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+        onSelect ? "cursor-pointer" : ""
+      }`}
       style={{
-        borderColor: isDanger ? "var(--danger)" : "var(--line)",
+        padding: "1rem",
+        borderRadius: "12px",
+        backgroundColor: "var(--surface)",
+        boxShadow: "none",
+        border: `1px solid ${
+          isDanger ? "var(--danger)" : selected ? "var(--accent)" : "var(--line)"
+        }`,
         opacity: offline ? 0.65 : 1,
       }}
       data-testid={`metric-card-${metric.toLowerCase()}`}
     >
-      <div className="text-xs font-medium text-[var(--fg-muted)]">{label}</div>
+      <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--fg-muted)]">
+        <span>{label}</span>
+        {(() => {
+          const MetricIcon = METRIC_ICONS[metric];
+          return <MetricIcon className="h-3.5 w-3.5 shrink-0 opacity-75" strokeWidth={1.65} />;
+        })()}
+      </div>
 
       <div className="flex items-baseline gap-1.5">
         <span
@@ -138,6 +194,6 @@ export function MetricCard({
       </div>
 
       <Sparkline data={history} color={sparkColor} offline={offline} />
-    </div>
+    </SpotlightCard>
   );
 }

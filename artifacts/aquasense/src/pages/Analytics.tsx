@@ -3,7 +3,11 @@ import {
   ComposedChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, ReferenceLine, ReferenceArea,
 } from "recharts";
-import { ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
+import {
+  SortNeutralIcon as ArrowUpDown,
+  SortAscIcon as ArrowUp,
+  SortDescIcon as ArrowDown,
+} from "@/components/icons/AquaIcons";
 import { useSensorData, SENSORS, SensorName } from "../hooks/useSensorData";
 import { MetricType, THRESHOLDS } from "../utils/thresholds";
 import { predictNext } from "../utils/linearRegression";
@@ -180,15 +184,15 @@ export function Analytics() {
       {/* Compact toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[var(--surface)] border border-[var(--line)] rounded-lg px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-md border border-[var(--line)] bg-[var(--surface-subtle)] p-0.5">
+          <div className="concentric-track inline-flex gap-1 max-w-full overflow-x-auto">
             {SENSORS.map((s) => (
               <button
                 key={s}
                 type="button"
                 onClick={() => setSensor(s)}
                 data-testid={`sensor-tab-${s.replace(/\s+/g, "-").toLowerCase()}`}
-                className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors border ${
-                  s === sensor ? "bg-[var(--surface)] text-[var(--fg)] border-[var(--line)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)] border-transparent"
+                className={`concentric-item inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
+                  s === sensor ? "bg-[var(--surface-subtle)] text-[var(--fg)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
                 }`}
               >
                 <span className="w-1.5 h-1.5 rounded-full" style={{ background: currentReadings[s].offline ? "var(--danger)" : "var(--safe)" }} />
@@ -196,15 +200,15 @@ export function Analytics() {
               </button>
             ))}
           </div>
-          <div className="inline-flex rounded-md border border-[var(--line)] bg-[var(--surface-subtle)] p-0.5">
+          <div className="concentric-track inline-flex gap-1">
             {TIME_RANGES.map((r) => (
               <button
                 key={r}
                 type="button"
                 onClick={() => setRange(r)}
                 data-testid={`time-range-${r}`}
-                className={`rounded px-2 py-1 font-mono tabular-nums text-xs font-medium transition-colors border ${
-                  range === r ? "bg-[var(--surface)] text-[var(--fg)] border-[var(--line)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)] border-transparent"
+                className={`concentric-item px-2 py-1 font-mono tabular-nums text-xs font-medium transition-colors ${
+                  range === r ? "bg-[var(--surface-subtle)] text-[var(--fg)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
                 }`}
               >
                 {r}
@@ -219,11 +223,11 @@ export function Analytics() {
         </div>
       </div>
 
-      {/* Main Trend & 2h forecast panel */}
+      {/* Main Trend & forecast panel */}
       <section className="bg-[var(--surface)] border border-[var(--line)] rounded-lg p-4 space-y-3" data-testid="main-chart-card">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-baseline gap-2.5">
-            <h2 className="text-sm font-semibold text-[var(--fg)]">Trend &amp; 2h forecast</h2>
+            <h2 className="text-sm font-semibold text-[var(--fg)]">Trend and forecast</h2>
             <span className="font-mono tabular-nums text-xs text-[var(--fg-muted)]">
               {rangeConfig.bucketLabel} buckets · {forecastHorizonLabel} forecast
             </span>
