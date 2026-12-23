@@ -14,6 +14,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Dropdown, type DropdownOption } from "@/components/ui/dropdown";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const METRIC_UNITS: Record<MetricType, string> = {
@@ -58,7 +59,7 @@ function formatThresholdRanges(metric: MetricType, t: Threshold) {
 }
 
 export function Alerts() {
-  const { anomalies, acknowledgeAnomaly } = useSensorData();
+  const { anomalies, currentReadings, acknowledgeAnomaly } = useSensorData();
   const [localAcked, setLocalAcked] = useState<Set<string>>(new Set());
   const [statusTab, setStatusTab] = useState<StatusTab>("active");
   const [sensorFilter, setSensorFilter] = useState<string>("ALL");
@@ -86,6 +87,27 @@ export function Alerts() {
 
   const hasSubFilters = sensorFilter !== "ALL" || severityFilter !== "ALL";
 
+  const stationOptions = useMemo<DropdownOption<string>[]>(
+    () => [
+      { value: "ALL", label: "All stations", meta: String(SENSORS.length) },
+      ...SENSORS.map((s) => ({
+        value: s,
+        label: s,
+        dotColor: currentReadings[s].offline ? "var(--danger)" : "var(--safe)",
+      })),
+    ],
+    [currentReadings],
+  );
+
+  const severityOptions = useMemo<DropdownOption<SeverityFilter>[]>(
+    () => [
+      { value: "ALL", label: "All severities" },
+      { value: "CRITICAL", label: "CRITICAL", dotColor: "var(--danger)" },
+      { value: "HIGH", label: "HIGH", dotColor: "var(--warning)" },
+    ],
+    [],
+  );
+
   const handleAck = (id: string) => {
     setLocalAcked((prev) => new Set(prev).add(id));
     acknowledgeAnomaly(id);
@@ -101,9 +123,6 @@ export function Alerts() {
     for (const a of active) acknowledgeAnomaly(a.id);
   };
 
-  const selectCls =
-    "h-8 rounded-md border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs text-[var(--fg)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]";
-
   return (
     <div className="space-y-4" data-testid="alerts-page">
       {/* Filter toolbar */}
@@ -117,15 +136,20 @@ export function Alerts() {
         </Tabs>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select aria-label="Filter by station" value={sensorFilter} onChange={(e) => setSensorFilter(e.target.value)} className={selectCls}>
-            <option value="ALL">All stations</option>
-            {SENSORS.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-          <select aria-label="Filter by severity" value={severityFilter} onChange={(e) => setSeverityFilter(e.target.value as SeverityFilter)} className={selectCls}>
-            <option value="ALL">All severities</option>
-            <option value="CRITICAL">CRITICAL</option>
-            <option value="HIGH">HIGH</option>
-          </select>
+          <Dropdown
+            ariaLabel="Filter by station"
+            value={sensorFilter}
+            onChange={setSensorFilter}
+            options={stationOptions}
+            testId="station-filter-dropdown"
+          />
+          <Dropdown
+            ariaLabel="Filter by severity"
+            value={severityFilter}
+            onChange={setSeverityFilter}
+            options={severityOptions}
+            testId="severity-filter-dropdown"
+          />
           {active.length > 0 && (
             <Button size="sm" onClick={handleAckAll} data-sound="success" className="h-8 text-xs" data-testid="acknowledge-all-btn">
               <CheckCheck className="w-3.5 h-3.5" />

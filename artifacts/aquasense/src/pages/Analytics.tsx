@@ -18,6 +18,7 @@ import {
   type SeriesRecord, type TimeRange,
 } from "../utils/syntheticHistory";
 import { Badge } from "@/components/ui/badge";
+import { Dropdown, type DropdownOption } from "@/components/ui/dropdown";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 
 const METRIC_COLORS: Record<MetricType, string> = {
@@ -179,27 +180,32 @@ export function Analytics() {
 
   const activeThreshold = THRESHOLDS[predMetric];
 
+  const stationOptions = useMemo<DropdownOption<SensorName>[]>(
+    () =>
+      SENSORS.map((s) => {
+        const reading = currentReadings[s];
+        return {
+          value: s,
+          label: s,
+          dotColor: reading.offline ? "var(--danger)" : "var(--safe)",
+          meta: reading.offline ? "OFF" : `WQI ${scoreSnapshot(reading)}`,
+        };
+      }),
+    [currentReadings],
+  );
+
   return (
     <div className="space-y-4" data-testid="analytics-page">
       {/* Compact toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[var(--surface)] border border-[var(--line)] rounded-lg px-3.5 sm:px-4 py-2.5 min-w-0">
         <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
-          <div className="concentric-track flex flex-wrap gap-1 min-w-0 max-w-full">
-            {SENSORS.map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => setSensor(s)}
-                data-testid={`sensor-tab-${s.replace(/\s+/g, "-").toLowerCase()}`}
-                className={`concentric-item inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium transition-colors ${
-                  s === sensor ? "bg-[var(--surface-subtle)] text-[var(--fg)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
-                }`}
-              >
-                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: currentReadings[s].offline ? "var(--danger)" : "var(--safe)" }} />
-                {s}
-              </button>
-            ))}
-          </div>
+          <Dropdown
+            ariaLabel="Select monitoring station"
+            value={sensor}
+            onChange={setSensor}
+            options={stationOptions}
+            testId="analytics-station-dropdown"
+          />
           <div className="concentric-track inline-flex gap-1 shrink-0">
             {TIME_RANGES.map((r) => (
               <button
