@@ -42,9 +42,21 @@ export function Dashboard() {
 
   return (
     <div className="space-y-4" data-testid="dashboard-page">
-      {/* Top toolbar: station switcher + crisis trigger */}
+      {/* Top toolbar: demo tag + station switcher + crisis trigger */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
+          <span
+            className="inline-flex items-center rounded-md border px-2 py-1 font-mono text-[11px] font-medium uppercase tracking-wider"
+            style={{
+              backgroundColor: "var(--accent-soft)",
+              borderColor: "color-mix(in srgb, var(--accent) 28%, transparent)",
+              color: "var(--accent)",
+            }}
+            data-testid="demo-tag"
+          >
+            Demo
+          </span>
+
           <div className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--surface)] p-0.5">
             {SENSORS.map((sensor) => {
               const active = displaySensor === sensor;
