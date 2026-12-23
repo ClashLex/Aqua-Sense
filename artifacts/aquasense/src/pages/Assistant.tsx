@@ -160,7 +160,7 @@ export function Assistant() {
   };
 
   return (
-    <div className="h-[calc(100vh-8rem)] flex flex-col max-w-3xl mx-auto" data-testid="assistant-page">
+    <div className="h-[calc(100dvh-9.5rem)] md:h-[calc(100dvh-6.25rem)] min-h-[360px] flex flex-col max-w-3xl mx-auto" data-testid="assistant-page">
       <header className="bg-[var(--surface)] border border-[var(--line)] rounded-lg px-3.5 py-2.5 mb-3 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
           <span className="font-mono text-xs text-[var(--fg)] truncate">{getAIProvider()} / {modelShort}</span>

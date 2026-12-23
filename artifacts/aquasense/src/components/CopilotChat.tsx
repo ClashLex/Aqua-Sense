@@ -119,7 +119,7 @@ export function CopilotChat() {
       <Button
         type="button" variant="outline" size="sm" onClick={() => setOpen((p) => !p)}
         aria-label={open ? "Close AI chat" : "Open AI chat"} data-testid="copilot-fab"
-        className="fixed bottom-20 md:bottom-5 right-5 z-50 bg-[var(--surface)] border-[var(--line)] shadow-sm"
+        className="hidden md:inline-flex fixed bottom-5 right-5 z-50 bg-[var(--surface)] border-[var(--line)] shadow-sm"
       >
         {open ? "Close" : "Assistant"}
       </Button>
