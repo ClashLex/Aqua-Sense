@@ -3,11 +3,13 @@ import { MetricCard } from "../components/MetricCard";
 import { RealTimeChart } from "../components/RealTimeChart";
 import { AnomalyBanner } from "../components/AnomalyBanner";
 import { SensorMap } from "../components/SensorMap";
-import { WaterQualityGauge } from "../components/WaterQualityGauge";
 import { useSensorData, SENSORS, SensorName } from "../hooks/useSensorData";
+import { useTheme } from "../contexts/ThemeContext";
 import { METRICS } from "../utils/sensorModels";
-import { scoreSnapshot } from "../utils/score";
+import { scoreInfo, scoreSnapshot } from "../utils/score";
+import { MetricType } from "../utils/thresholds";
 import { Button } from "@/components/ui/button";
+import GradientWaves from "@/components/reactbits/GradientWaves";
 
 export function Dashboard() {
   const {
@@ -22,12 +24,27 @@ export function Dashboard() {
     crisisEndTime,
     triggerCrisis,
   } = useSensorData();
+  const { theme } = useTheme();
 
   const displaySensor: SensorName = selectedSensor ?? SENSORS[0];
   const snap = currentReadings[displaySensor];
   const hist = history[displaySensor];
   const isDisplayOffline = snap.offline;
   const score = scoreSnapshot(snap);
+  const grade = isDisplayOffline
+    ? { label: "Offline", color: "var(--fg-muted)" }
+    : scoreInfo(score);
+
+  const [activeMetric, setActiveMetric] = useState<MetricType>("pH");
+  const [motionOK, setMotionOK] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setMotionOK(!mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
 
   const [nowMs, setNowMs] = useState(Date.now());
   useEffect(() => {
@@ -39,72 +56,142 @@ export function Dashboard() {
     ? Math.max(0, Math.ceil((crisisEndTime - nowMs) / 1000))
     : 0;
   const isCrisis = crisisSecsLeft > 0;
+  const isLight = theme === "light";
 
   return (
     <div className="space-y-4" data-testid="dashboard-page">
-      {/* Top toolbar: demo tag + station switcher + crisis trigger */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className="inline-flex items-center rounded-md border px-2 py-1 font-mono text-[11px] font-medium uppercase tracking-wider"
-            style={{
-              backgroundColor: "var(--accent-soft)",
-              borderColor: "color-mix(in srgb, var(--accent) 28%, transparent)",
-              color: "var(--accent)",
-            }}
-            data-testid="demo-tag"
-          >
-            Demo
-          </span>
-
-          <div className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--surface)] p-0.5">
-            {SENSORS.map((sensor) => {
-              const active = displaySensor === sensor;
-              const isFiltered = selectedSensor === sensor;
-              return (
-                <button
-                  key={sensor}
-                  type="button"
-                  onClick={() => setSelectedSensor(isFiltered ? null : sensor)}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                    active
-                      ? "bg-[var(--surface-subtle)] text-[var(--fg)]"
-                      : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
-                  }`}
-                >
-                  {sensor}
-                </button>
-              );
-            })}
-          </div>
-
-          {selectedSensor && (
-            <button
-              type="button"
-              onClick={() => setSelectedSensor(null)}
-              className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--fg-muted)] transition-colors hover:text-[var(--fg)]"
-              data-testid="sensor-filter-indicator"
-            >
-              Clear filter
-            </button>
+      {/* Contained GradientWaves Hero carrying station headline, WQI score, and primary controls */}
+      <section className="aqua-hero px-5 py-5 sm:px-6 sm:py-6">
+        <div className="aqua-hero-art" aria-hidden="true">
+          {motionOK && (
+            <GradientWaves
+              horizonColor={isLight ? "#d4eaf2" : "#111113"}
+              waveColor={isLight ? "#5abcc7" : "#1d8d99"}
+              crestColor={isLight ? "#f6f9fb" : "#a8f5e0"}
+              backgroundColor={isLight ? "#ffffff" : "#0a0a0a"}
+              lightMode={isLight}
+              tilt={52}
+              fogDepth={18}
+              sheen={0.14}
+              speed={0.18}
+              grain={0}
+              quality="medium"
+              intro={false}
+              mouseInteraction={false}
+              swellOnClick={false}
+              dpr={1}
+            />
           )}
         </div>
 
-        <Button
-          type="button"
-          size="sm"
-          variant={isCrisis ? "destructive" : "outline"}
-          onClick={triggerCrisis}
-          disabled={isCrisis}
-          data-testid="simulate-crisis-btn"
-        >
-          {isCrisis ? (
-            <span className="font-mono tabular-nums">Crisis active · {crisisSecsLeft}s</span>
-          ) : (
-            "Trigger crisis"
-          )}
-        </Button>
-      </div>
+        <div className="relative z-10 space-y-5">
+          {/* Headline + live score + crisis trigger */}
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1.5 max-w-xl">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2
+                  className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--fg)]"
+                  style={{ textWrap: "balance" }}
+                >
+                  {displaySensor}
+                </h2>
+                <span
+                  className="inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium uppercase tracking-wider"
+                  style={{
+                    backgroundColor: "var(--accent-soft)",
+                    borderColor: "color-mix(in srgb, var(--accent) 30%, transparent)",
+                    color: "var(--accent)",
+                  }}
+                  data-testid="demo-tag"
+                >
+                  Demo
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-[var(--fg-secondary)]">
+                Live 5-parameter telemetry sampled every 3 seconds. Select a metric card below to inspect its trend stream.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <div className="text-right" data-testid="water-quality-gauge">
+                <div className="flex items-baseline justify-end gap-1.5 font-mono tabular-nums">
+                  <span className="text-2xl font-semibold leading-none text-[var(--fg)]">
+                    {isDisplayOffline ? "—" : score}
+                  </span>
+                  <span className="text-xs text-[var(--fg-muted)]">/ 100</span>
+                </div>
+                <div className="mt-1 text-xs font-medium" style={{ color: grade.color }}>
+                  {grade.label}
+                </div>
+              </div>
+
+              <Button
+                type="button"
+                size="sm"
+                variant={isCrisis ? "destructive" : "outline"}
+                onClick={triggerCrisis}
+                disabled={isCrisis}
+                data-testid="simulate-crisis-btn"
+              >
+                {isCrisis ? (
+                  <span className="font-mono tabular-nums">Crisis active · {crisisSecsLeft}s</span>
+                ) : (
+                  "Trigger crisis"
+                )}
+              </Button>
+            </div>
+          </div>
+
+          {/* Concentric station switcher + WQI progress bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="concentric-track inline-flex gap-1 max-w-full overflow-x-auto">
+                {SENSORS.map((sensor) => {
+                  const active = displaySensor === sensor;
+                  const isFiltered = selectedSensor === sensor;
+                  return (
+                    <button
+                      key={sensor}
+                      type="button"
+                      onClick={() => setSelectedSensor(isFiltered ? null : sensor)}
+                      className={`concentric-item px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                        active
+                          ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                          : "text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--surface-subtle)]"
+                      }`}
+                    >
+                      {sensor}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedSensor && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedSensor(null)}
+                  className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--fg-muted)] transition-colors hover:text-[var(--fg)]"
+                  data-testid="sensor-filter-indicator"
+                >
+                  Clear filter
+                </button>
+              )}
+            </div>
+
+            <div className="w-full sm:w-52">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]">
+                <div
+                  className="h-full rounded-full transition-all duration-300"
+                  style={{
+                    width: `${isDisplayOffline ? 0 : Math.max(0, Math.min(100, score))}%`,
+                    backgroundColor: grade.color,
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* Inline status banners (rendered only when active) */}
       {isCrisis && (
@@ -117,7 +204,7 @@ export function Dashboard() {
           data-testid="crisis-banner"
         >
           <span className="font-medium" style={{ color: "var(--danger)" }}>
-            Crisis active — telemetry forced into critical thresholds
+            Crisis active. Telemetry forced into critical thresholds.
           </span>
           <span
             className="font-mono font-semibold tabular-nums"
@@ -158,14 +245,7 @@ export function Dashboard() {
 
       <AnomalyBanner anomalies={anomalies} onDismiss={acknowledgeAnomaly} />
 
-      {/* Horizontal WQI summary strip */}
-      <WaterQualityGauge
-        score={score}
-        sensorName={displaySensor}
-        offline={isDisplayOffline}
-      />
-
-      {/* 5-Metric Grid */}
+      {/* 5-Metric SpotlightCard Grid — clicking a card switches the chart below */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {METRICS.map((metric, i) => (
           <MetricCard
@@ -178,6 +258,8 @@ export function Dashboard() {
             index={i}
             offline={isDisplayOffline}
             history={hist[metric]}
+            selected={activeMetric === metric}
+            onSelect={() => setActiveMetric(metric)}
           />
         ))}
       </div>
@@ -185,7 +267,12 @@ export function Dashboard() {
       {/* Main Telemetry Row: RealTimeChart (8 cols) + SensorMap (4 cols) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="lg:col-span-8">
-          <RealTimeChart history={hist} offline={isDisplayOffline} />
+          <RealTimeChart
+            history={hist}
+            offline={isDisplayOffline}
+            activeMetric={activeMetric}
+            onSelectMetric={setActiveMetric}
+          />
         </div>
         <div className="lg:col-span-4">
           <SensorMap

@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, CheckCheck, ChevronDown, ChevronUp } from "lucide-react";
+import {
+  CheckIcon as Check,
+  CheckAllIcon as CheckCheck,
+  ChevronDownIcon as ChevronDown,
+  ChevronUpIcon as ChevronUp,
+} from "@/components/icons/AquaIcons";
 import { useSensorData, SENSORS } from "../hooks/useSensorData";
 import { THRESHOLDS, MetricType, Threshold } from "../utils/thresholds";
 import { METRICS } from "../utils/sensorModels";

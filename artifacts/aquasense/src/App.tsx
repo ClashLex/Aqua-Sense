@@ -47,7 +47,7 @@ function AppShell() {
       <div className="md:pl-[220px] flex flex-col min-h-screen">
         <TopBar title={title} alertCount={activeAlerts} />
 
-        <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-6 pb-20 md:pb-8">
+        <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-6 pb-24 md:pb-16">
           <Switch>
             <Route path="/" component={Dashboard} />
             <Route path="/analytics" component={Analytics} />

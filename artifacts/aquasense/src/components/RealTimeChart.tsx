@@ -43,6 +43,8 @@ const METRICS: MetricType[] = ["pH", "Turbidity", "Temperature", "DO", "TDS"];
 interface RealTimeChartProps {
   history: MetricHistory;
   offline?: boolean;
+  activeMetric?: MetricType;
+  onSelectMetric?: (metric: MetricType) => void;
 }
 
 function ChartTooltip({
@@ -73,8 +75,15 @@ function ChartTooltip({
   );
 }
 
-export function RealTimeChart({ history, offline = false }: RealTimeChartProps) {
-  const [activeMetric, setActiveMetric] = useState<MetricType>("pH");
+export function RealTimeChart({
+  history,
+  offline = false,
+  activeMetric: controlledMetric,
+  onSelectMetric,
+}: RealTimeChartProps) {
+  const [internalMetric, setInternalMetric] = useState<MetricType>("pH");
+  const activeMetric = controlledMetric ?? internalMetric;
+  const setActiveMetric = onSelectMetric ?? setInternalMetric;
   const meta = METRIC_META[activeMetric];
   const series = history[activeMetric] ?? [];
   const latestVal = series.length > 0 ? series[series.length - 1] : 0;
@@ -113,7 +122,7 @@ export function RealTimeChart({ history, offline = false }: RealTimeChartProps) 
       data-testid="realtime-chart"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-md border border-[var(--line)] bg-[var(--bg)] p-0.5">
+        <div className="concentric-track inline-flex gap-1 max-w-full overflow-x-auto">
           {METRICS.map((m) => {
             const active = activeMetric === m;
             return (
@@ -122,9 +131,9 @@ export function RealTimeChart({ history, offline = false }: RealTimeChartProps) 
                 type="button"
                 onClick={() => setActiveMetric(m)}
                 data-testid={`toggle-metric-${m.toLowerCase()}`}
-                className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`concentric-item px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
                   active
-                    ? "bg-[var(--surface)] text-[var(--fg)]"
+                    ? "bg-[var(--surface-subtle)] text-[var(--fg)]"
                     : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
                 }`}
               >
@@ -141,7 +150,7 @@ export function RealTimeChart({ history, offline = false }: RealTimeChartProps) 
               <span className="text-xs font-normal text-[var(--fg-muted)]">{meta.unit}</span>
             )}
           </span>
-          <span className="text-[11px] text-[var(--fg-muted)]">Safe {meta.safeLabel}</span>
+          <span className="text-[11px] text-[var(--fg-muted)]">Target {meta.safeLabel}</span>
         </div>
       </div>
 

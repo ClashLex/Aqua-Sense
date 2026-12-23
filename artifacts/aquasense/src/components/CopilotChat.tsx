@@ -1,6 +1,11 @@
 import { useState, useRef, useEffect } from "react";
 import { useLocation } from "wouter";
-import { X, ArrowUp, Square, Loader2 } from "lucide-react";
+import {
+  CloseIcon as X,
+  SendUpIcon as ArrowUp,
+  StopIcon as Square,
+  SpinnerIcon as Loader2,
+} from "@/components/icons/AquaIcons";
 import { useSensorData } from "../hooks/useSensorData";
 import { overallScore } from "../utils/score";
 import {

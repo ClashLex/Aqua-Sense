@@ -1,5 +1,12 @@
 import { useState, useRef, useEffect } from "react";
-import { KeyRound, Trash2, Square, ArrowUp, Loader2, AlertCircle } from "lucide-react";
+import {
+  KeyIcon as KeyRound,
+  TrashIcon as Trash2,
+  StopIcon as Square,
+  SendUpIcon as ArrowUp,
+  SpinnerIcon as Loader2,
+  AlertCircleIcon as AlertCircle,
+} from "@/components/icons/AquaIcons";
 import { useSensorData } from "../hooks/useSensorData";
 import { overallScore } from "../utils/score";
 import {
