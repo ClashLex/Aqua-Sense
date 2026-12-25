@@ -201,7 +201,7 @@ export function Alerts() {
                   </div>
                 </div>
                 {!isDone ? (
-                  <Button variant="outline" size="sm" onClick={() => handleAck(alert.id)} data-sound="check" className="h-7 px-2.5 text-xs shrink-0 self-start sm:self-auto" data-testid={`acknowledge-alert-${alert.id}`}>
+                  <Button variant="outline" size="sm" onClick={() => handleAck(alert.id)} data-sound="check" className="h-8 px-2.5 text-xs leading-snug shrink-0 self-start sm:self-auto" data-testid={`acknowledge-alert-${alert.id}`}>
                     <Check className="w-3.5 h-3.5" />
                     Acknowledge
                   </Button>

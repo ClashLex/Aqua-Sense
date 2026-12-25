@@ -87,7 +87,7 @@ export function SensorMap({
               data-testid={`sensor-node-${sensor.toLowerCase().replace(/\s+/g, "-")}`}
             >
               <div className="min-w-0">
-                <div className="truncate text-xs font-medium text-[var(--fg)]">
+                <div className="truncate text-xs font-medium leading-snug py-0.5 pr-1 text-[var(--fg)]">
                   {sensor}
                 </div>
                 <div className="mt-0.5 text-[11px] text-[var(--fg-muted)]">

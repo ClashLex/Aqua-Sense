@@ -45,10 +45,10 @@ export function Sidebar({ alertCount, isLive, lastUpdated }: SidebarProps) {
         className="hidden md:flex fixed top-2.5 left-2.5 bottom-2.5 w-[208px] z-40 flex-col"
         data-testid="sidebar"
       >
-        <div className="flex items-center gap-2.5 h-12 px-4 border-b border-[var(--line)] shrink-0">
-          <AquaBrandIcon className="w-4 h-4 text-[var(--accent)] shrink-0" strokeWidth={1.85} />
+        <div className="flex items-center gap-2.5 min-h-12 py-1.5 px-4 border-b border-[var(--line)] shrink-0">
+          <AquaBrandIcon size={24} className="w-6 h-6 shrink-0" />
           <span
-            className="text-xl font-bold text-[var(--fg)] leading-none"
+            className="text-xl font-normal text-[var(--fg)] leading-snug py-0.5 pr-1.5"
             style={{ fontFamily: "var(--font-display)" }}
           >
             AquaSense
@@ -63,7 +63,7 @@ export function Sidebar({ alertCount, isLive, lastUpdated }: SidebarProps) {
                 key={path}
                 href={path}
                 data-testid={`sidebar-link-${testId}`}
-                className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[15px] transition-colors ${
+                className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[15px] leading-snug transition-colors ${
                   active
                     ? "bg-[var(--accent-soft)] text-[var(--fg)] font-medium"
                     : "text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--surface-subtle)]/70"
@@ -73,7 +73,7 @@ export function Sidebar({ alertCount, isLive, lastUpdated }: SidebarProps) {
                   className={`w-4 h-4 shrink-0 ${active ? "text-[var(--accent)]" : ""}`}
                   strokeWidth={active ? 2 : 1.75}
                 />
-                <span className="truncate">{label}</span>
+                <span className="truncate leading-snug py-0.5 pr-1">{label}</span>
                 {path === "/alerts" && alertCount > 0 && (
                   <span className="ml-auto font-mono text-xs tabular-nums text-[var(--danger)]">
                     {alertCount > 99 ? "99+" : alertCount}
@@ -106,7 +106,7 @@ export function Sidebar({ alertCount, isLive, lastUpdated }: SidebarProps) {
         as="nav"
         radius="capsule"
         floating
-        className="md:hidden fixed bottom-3 left-3 right-3 z-40 h-14 grid grid-cols-5 px-2"
+        className="md:hidden fixed bottom-3 left-3 right-3 z-40 min-h-14 py-1 grid grid-cols-5 px-2"
         data-testid="bottom-tab-bar"
         aria-label="Mobile Navigation"
       >
@@ -133,7 +133,7 @@ export function Sidebar({ alertCount, isLive, lastUpdated }: SidebarProps) {
                   />
                 )}
               </span>
-              <span className="text-[11px] leading-none truncate">{label}</span>
+              <span className="text-[11px] leading-snug truncate py-0.5 px-0.5 max-w-full">{label}</span>
             </Link>
           );
         })}

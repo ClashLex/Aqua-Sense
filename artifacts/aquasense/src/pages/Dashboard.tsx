@@ -90,7 +90,7 @@ export function Dashboard() {
             <div className="space-y-1.5 max-w-xl">
               <div className="flex flex-wrap items-center gap-2">
                 <h2
-                  className="text-2xl sm:text-3xl font-bold tracking-normal text-[var(--fg)]"
+                  className="text-2xl sm:text-3xl font-normal leading-snug py-0.5 pr-1 tracking-normal text-[var(--fg)]"
                   style={{ textWrap: "balance" }}
                 >
                   {displaySensor}
@@ -107,7 +107,7 @@ export function Dashboard() {
                   Demo
                 </span>
               </div>
-              <p className="text-sm sm:text-base text-[var(--fg-secondary)]">
+              <p className="text-sm sm:text-base leading-snug text-[var(--fg-secondary)]">
                 Live 5-parameter telemetry sampled every 3 seconds. Select a metric card below to inspect its trend stream.
               </p>
             </div>
@@ -120,7 +120,7 @@ export function Dashboard() {
                   </span>
                   <span className="text-xs text-[var(--fg-muted)]">/ 100</span>
                 </div>
-                <div className="mt-1 text-xs font-medium" style={{ color: grade.color }}>
+                <div className="mt-1 text-xs font-medium leading-snug" style={{ color: grade.color }}>
                   {grade.label}
                 </div>
               </div>
@@ -134,7 +134,7 @@ export function Dashboard() {
                 disabled={isCrisis}
                 data-sound="warning"
                 data-testid="simulate-crisis-btn"
-                className="h-9 px-4 text-sm font-medium"
+                className="min-h-9 py-1.5 px-4 text-sm font-medium leading-snug"
               >
                 {isCrisis ? (
                   <span className="font-mono tabular-nums text-xs">Crisis active · {crisisSecsLeft}s</span>

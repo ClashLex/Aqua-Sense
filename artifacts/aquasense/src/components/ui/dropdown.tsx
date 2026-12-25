@@ -261,13 +261,13 @@ export function Dropdown<T extends string>({
         onClick={() => (open ? closeMenu(false) : openMenu())}
         onKeyDown={handleKeyDown}
         className={cn(
-          "inline-flex items-center justify-between gap-2 h-8 min-w-[132px] rounded-md border px-2.5 text-xs font-medium transition-colors",
+          "inline-flex items-center justify-between gap-2 min-h-8 py-1 min-w-[132px] rounded-md border px-2.5 text-sm font-medium leading-snug transition-colors",
           "bg-[var(--surface)] text-[var(--fg)] border-[var(--line)] hover:border-[var(--line-strong)] hover:bg-[var(--surface-subtle)]",
           "focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--bg)]",
           open && "border-[var(--line-strong)] bg-[var(--surface-subtle)]",
         )}
       >
-        <span className="flex items-center gap-2 min-w-0 truncate">
+        <span className="flex items-center gap-2 min-w-0">
           {selectedOption?.dotColor && (
             <span
               className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -279,7 +279,7 @@ export function Dropdown<T extends string>({
               {selectedOption.icon}
             </span>
           )}
-          <span className="truncate">
+          <span className="truncate leading-snug py-0.5 pr-1">
             {selectedOption?.label ?? placeholder}
           </span>
         </span>
@@ -337,7 +337,7 @@ export function Dropdown<T extends string>({
                   }}
                   onClick={() => selectOption(opt)}
                   className={cn(
-                    "flex items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-sm select-none transition-colors",
+                    "flex items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-sm leading-snug select-none transition-colors",
                     opt.disabled
                       ? "opacity-45 cursor-not-allowed text-[var(--fg-muted)]"
                       : "cursor-pointer",
@@ -347,7 +347,7 @@ export function Dropdown<T extends string>({
                     isSelected && "font-medium text-[var(--fg)]",
                   )}
                 >
-                  <span className="flex items-center gap-2 min-w-0 truncate">
+                  <span className="flex items-center gap-2 min-w-0">
                     {opt.dotColor && (
                       <span
                         className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -359,7 +359,7 @@ export function Dropdown<T extends string>({
                         {opt.icon}
                       </span>
                     )}
-                    <span className="truncate">{opt.label}</span>
+                    <span className="truncate leading-snug py-0.5 pr-1">{opt.label}</span>
                   </span>
                   <span className="flex items-center gap-1.5 shrink-0">
                     {opt.meta && (

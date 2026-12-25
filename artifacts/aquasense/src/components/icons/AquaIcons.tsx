@@ -1,6 +1,12 @@
 import type { ReactNode, SVGProps } from "react";
+import { BauhausAvatar, type BauhausAvatarProps } from "@winkfold/avatars/bauhaus";
 
 export type AquaIconProps = SVGProps<SVGSVGElement>;
+
+export interface AquaBrandIconProps
+  extends Omit<BauhausAvatarProps, "name" | "colors" | "shape"> {
+  size?: number | string;
+}
 
 interface AquaIconBaseProps extends AquaIconProps {
   children: ReactNode;
@@ -49,15 +55,23 @@ function AquaIconBase({
 /* Brand & Navigation                                                         */
 /* -------------------------------------------------------------------------- */
 
-/** Geometric hydro-vessel droplet with internal meniscus horizon wave. */
-export function AquaBrandIcon(props: AquaIconProps) {
+/** AquaSense brand mark powered by @winkfold/avatars (bauhaus/drift, ocean palette). */
+export function AquaBrandIcon({
+  size = 24,
+  motion = "hover",
+  className,
+  ...props
+}: AquaBrandIconProps) {
   return (
-    <AquaIconBase {...props}>
-      <path d="M12 2.8C14.5 6.2 18.9 10.1 18.9 14.2a6.9 6.9 0 1 1-13.8 0C5.1 10.1 9.5 6.2 12 2.8Z" />
-      <path d="M5.3 14.1c2.2-2.2 4.5-2.2 6.7 0s4.5 2.2 6.7 0" />
-      <path d="M8.8 17.7c1.9 1 4.5 1 6.4 0" strokeOpacity="0.65" />
-      <path d="M8.9 9.7c.4-.8.9-1.5 1.6-2.2" strokeOpacity="0.55" />
-    </AquaIconBase>
+    <BauhausAvatar
+      name="aqua-sense"
+      colors="ocean"
+      shape="squircle"
+      size={size}
+      motion={motion}
+      className={className}
+      {...props}
+    />
   );
 }
 
