@@ -75,6 +75,7 @@
     "zod": "catalog:"
   },
   "dependencies": {
+    "@winkfold/avatars": "^2.6.1",
     "liquidui": "github:Leo66Gao/Liquid-Glass",
     "tonette": "^0.1.0"
   }

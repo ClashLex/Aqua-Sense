@@ -26,11 +26,11 @@ export function TopBar({ title, alertCount }: TopBarProps) {
       as="header"
       radius={14}
       floating
-      className="sticky top-2.5 z-30 mx-4 sm:mx-6 mt-2.5 h-12 flex items-center justify-between gap-4 px-4 shrink-0"
+      className="sticky top-2.5 z-30 mx-4 sm:mx-6 mt-2.5 min-h-12 py-1 flex items-center justify-between gap-4 px-4 shrink-0"
       data-testid="top-bar"
     >
       <h1
-        className="text-xl font-bold text-[var(--fg)] truncate leading-none"
+        className="text-xl font-normal text-[var(--fg)] truncate leading-snug py-0.5 pr-1.5"
         data-testid="page-title"
       >
         {title}
