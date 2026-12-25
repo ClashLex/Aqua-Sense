@@ -220,6 +220,7 @@ export function Analytics() {
                 key={r}
                 value={r}
                 data-testid={`time-range-${r}`}
+                className="font-mono tabular-nums text-xs"
               >
                 {r}
               </GlassSegmentedItem>

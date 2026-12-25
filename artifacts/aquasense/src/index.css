@@ -194,6 +194,25 @@
   border-radius: 8px;
 }
 
+/* ── LiquidUI GlassSegmented spacing & single-line fit (overrides Tailwind button reset) ── */
+[data-lg-segmented]:not([data-lg-tabbar]) {
+  --lg-segmented-padding: 4px;
+  --lg-segment-height: 34px;
+  --lg-segment-padding: 14px;
+  padding: 4px;
+  gap: 2px;
+}
+
+[data-lg-segmented]:not([data-lg-tabbar]) [data-lg-segment] {
+  flex: 1 0 auto;
+  min-width: max-content;
+  min-height: 34px;
+  padding: 4px 14px;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 1.25;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
