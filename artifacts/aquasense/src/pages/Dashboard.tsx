@@ -8,7 +8,7 @@ import { useTheme } from "../contexts/ThemeContext";
 import { METRICS } from "../utils/sensorModels";
 import { scoreInfo, scoreSnapshot } from "../utils/score";
 import { MetricType } from "../utils/thresholds";
-import { Button } from "@/components/ui/button";
+import { GlassButton } from "liquidui/react";
 import GradientWaves from "@/components/reactbits/GradientWaves";
 
 export function Dashboard() {
@@ -90,7 +90,7 @@ export function Dashboard() {
             <div className="space-y-1.5 max-w-xl">
               <div className="flex flex-wrap items-center gap-2">
                 <h2
-                  className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--fg)]"
+                  className="text-2xl sm:text-3xl font-bold tracking-normal text-[var(--fg)]"
                   style={{ textWrap: "balance" }}
                 >
                   {displaySensor}
@@ -107,7 +107,7 @@ export function Dashboard() {
                   Demo
                 </span>
               </div>
-              <p className="text-xs sm:text-sm text-[var(--fg-secondary)]">
+              <p className="text-sm sm:text-base text-[var(--fg-secondary)]">
                 Live 5-parameter telemetry sampled every 3 seconds. Select a metric card below to inspect its trend stream.
               </p>
             </div>
@@ -125,21 +125,23 @@ export function Dashboard() {
                 </div>
               </div>
 
-              <Button
+              <GlassButton
                 type="button"
-                size="sm"
-                variant={isCrisis ? "destructive" : "outline"}
+                radius="capsule"
+                variant={isCrisis ? "plain" : "prominent"}
+                tint={isCrisis ? "rgba(239, 68, 68, 0.45)" : undefined}
                 onClick={triggerCrisis}
                 disabled={isCrisis}
                 data-sound="warning"
                 data-testid="simulate-crisis-btn"
+                className="h-9 px-4 text-sm font-medium"
               >
                 {isCrisis ? (
-                  <span className="font-mono tabular-nums">Crisis active · {crisisSecsLeft}s</span>
+                  <span className="font-mono tabular-nums text-xs">Crisis active · {crisisSecsLeft}s</span>
                 ) : (
                   "Trigger crisis"
                 )}
-              </Button>
+              </GlassButton>
             </div>
           </div>
 
