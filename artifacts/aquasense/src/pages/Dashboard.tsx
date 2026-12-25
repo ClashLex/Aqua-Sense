@@ -8,7 +8,7 @@ import { useTheme } from "../contexts/ThemeContext";
 import { METRICS } from "../utils/sensorModels";
 import { scoreInfo, scoreSnapshot } from "../utils/score";
 import { MetricType } from "../utils/thresholds";
-import { GlassButton } from "liquidui/react";
+import { GlassButton, GlassSegmented, GlassSegmentedItem } from "liquidui/react";
 import GradientWaves from "@/components/reactbits/GradientWaves";
 
 export function Dashboard() {
@@ -148,27 +148,24 @@ export function Dashboard() {
           {/* Concentric station switcher + WQI progress bar */}
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
-              <div className="concentric-track flex flex-wrap gap-1 min-w-0 max-w-full">
-                {SENSORS.map((sensor) => {
-                  const active = displaySensor === sensor;
-                  const isFiltered = selectedSensor === sensor;
-                  return (
-                    <button
-                      key={sensor}
-                      type="button"
-                      data-sound="select"
-                      onClick={() => setSelectedSensor(isFiltered ? null : sensor)}
-                      className={`concentric-item px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors ${
-                        active
-                          ? "bg-[var(--accent)] text-[var(--accent-fg)]"
-                          : "text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--surface-subtle)]"
-                      }`}
-                    >
-                      {sensor}
-                    </button>
-                  );
-                })}
-              </div>
+              <GlassSegmented
+                floating
+                kind="radio"
+                aria-label="Monitoring station"
+                value={displaySensor}
+                onValueChange={(next) => setSelectedSensor(next as SensorName)}
+                className="max-w-full"
+              >
+                {SENSORS.map((sensor) => (
+                  <GlassSegmentedItem
+                    key={sensor}
+                    value={sensor}
+                    data-sound="select"
+                  >
+                    {sensor}
+                  </GlassSegmentedItem>
+                ))}
+              </GlassSegmented>
 
               {selectedSensor && (
                 <button

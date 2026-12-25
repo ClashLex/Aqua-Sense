@@ -1,12 +1,18 @@
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { play } from "tonette";
-import { GlassButton, GlassSurface } from "liquidui/react";
+import {
+  GlassButton,
+  GlassSegmented,
+  GlassSegmentedItem,
+  GlassSurface,
+} from "liquidui/react";
 import {
   AlertsIcon as Bell,
   MoonIcon as Moon,
   SunIcon as Sun,
 } from "@/components/icons/AquaIcons";
 import { useTheme } from "../contexts/ThemeContext";
+import { getActiveNavPath, NAV_ITEMS } from "./Sidebar";
 
 interface TopBarProps {
   title: string;
@@ -15,6 +21,8 @@ interface TopBarProps {
 
 export function TopBar({ title, alertCount }: TopBarProps) {
   const { theme, toggleTheme } = useTheme();
+  const [location, setLocation] = useLocation();
+  const activePath = getActiveNavPath(location);
 
   const handleToggleTheme = () => {
     play("toggle", theme === "light" ? { transpose: -5 } : undefined);
@@ -22,19 +30,41 @@ export function TopBar({ title, alertCount }: TopBarProps) {
   };
 
   return (
-    <GlassSurface
-      as="header"
-      radius={14}
-      floating
-      className="sticky top-2.5 z-30 mx-4 sm:mx-6 mt-2.5 min-h-12 py-1 flex items-center justify-between gap-4 px-4 shrink-0"
+    <header
+      className="sticky top-2.5 z-30 mx-4 sm:mx-6 mt-2.5 min-h-12 flex items-center justify-between gap-3 shrink-0"
       data-testid="top-bar"
     >
-      <h1
-        className="text-xl font-normal text-[var(--fg)] truncate leading-snug py-0.5 pr-1.5"
-        data-testid="page-title"
+      <GlassSurface
+        radius="capsule"
+        floating
+        className="px-4 py-1.5 inline-flex items-center min-w-0"
       >
-        {title}
-      </h1>
+        <h1
+          className="text-xl font-normal text-[var(--fg)] truncate leading-snug py-0.5 pr-1.5"
+          data-testid="page-title"
+        >
+          {title}
+        </h1>
+      </GlassSurface>
+
+      <div className="hidden lg:flex items-center justify-center min-w-0">
+        <GlassSegmented
+          floating
+          kind="tabs"
+          aria-label="Quick navigation"
+          value={activePath}
+          onValueChange={(nextPath) => {
+            if (nextPath !== activePath) setLocation(nextPath);
+          }}
+          data-testid="topbar-nav-tabs"
+        >
+          {NAV_ITEMS.map(({ label, path }) => (
+            <GlassSegmentedItem key={path} value={path}>
+              {label}
+            </GlassSegmentedItem>
+          ))}
+        </GlassSegmented>
+      </div>
 
       <div className="flex items-center gap-2 shrink-0">
         {alertCount > 0 && (
@@ -59,7 +89,7 @@ export function TopBar({ title, alertCount }: TopBarProps) {
           aria-label={
             theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
           }
-          className="inline-flex items-center justify-center h-8 w-8 p-0 text-[var(--fg)]"
+          className="inline-flex items-center justify-center h-9 w-9 p-0 text-[var(--fg)]"
         >
           {theme === "dark" ? (
             <Sun className="w-4 h-4" />
@@ -68,6 +98,6 @@ export function TopBar({ title, alertCount }: TopBarProps) {
           )}
         </GlassButton>
       </div>
-    </GlassSurface>
+    </header>
   );
 }
