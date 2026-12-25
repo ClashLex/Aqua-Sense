@@ -156,15 +156,24 @@ export function Dashboard() {
                 onValueChange={(next) => setSelectedSensor(next as SensorName)}
                 className="max-w-full"
               >
-                {SENSORS.map((sensor) => (
-                  <GlassSegmentedItem
-                    key={sensor}
-                    value={sensor}
-                    data-sound="select"
-                  >
-                    {sensor}
-                  </GlassSegmentedItem>
-                ))}
+                {SENSORS.map((sensor) => {
+                  const shortLabel =
+                    sensor === "River Station A"
+                      ? "River A"
+                      : sensor === "Treatment Plant B"
+                        ? "Plant B"
+                        : "Point C";
+                  return (
+                    <GlassSegmentedItem
+                      key={sensor}
+                      value={sensor}
+                      data-sound="select"
+                    >
+                      <span className="sm:hidden">{shortLabel}</span>
+                      <span className="hidden sm:inline">{sensor}</span>
+                    </GlassSegmentedItem>
+                  );
+                })}
               </GlassSegmented>
 
               {selectedSensor && (
