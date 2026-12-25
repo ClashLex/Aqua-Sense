@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { GlassSegmented, GlassSegmentedItem } from "liquidui/react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -149,13 +150,19 @@ export function Guide() {
       </header>
 
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as TabId)} className="space-y-4">
-        <TabsList className="bg-[var(--surface-subtle)] border border-[var(--line)]">
+        <GlassSegmented
+          floating
+          kind="tabs"
+          aria-label="Technical guide sections"
+          value={activeTab}
+          onValueChange={(v) => setActiveTab(v as TabId)}
+        >
           {TABS.map(({ id, label }) => (
-            <TabsTrigger key={id} value={id} data-testid={`guide-tab-${id}`} className="text-xs">
+            <GlassSegmentedItem key={id} value={id} data-testid={`guide-tab-${id}`}>
               {label}
-            </TabsTrigger>
+            </GlassSegmentedItem>
           ))}
-        </TabsList>
+        </GlassSegmented>
 
         <TabsContent value="overview" data-testid="guide-content-overview" className="space-y-4">
           <section className="bg-[var(--surface)] border border-[var(--line)] rounded-lg p-4 space-y-1.5">

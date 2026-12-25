@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { GlassSurface } from "liquidui/react";
+import { GlassSurface, GlassTab, GlassTabBar } from "liquidui/react";
 import {
   OverviewIcon,
   AnalyticsIcon,
@@ -9,7 +9,7 @@ import {
   GuideIcon,
 } from "@/components/icons/AquaIcons";
 
-const NAV_ITEMS = [
+export const NAV_ITEMS = [
   { label: "Overview", path: "/", testId: "dashboard", icon: OverviewIcon },
   { label: "Analytics", path: "/analytics", testId: "analytics", icon: AnalyticsIcon },
   { label: "Alerts", path: "/alerts", testId: "alerts", icon: AlertsIcon },
@@ -23,8 +23,16 @@ interface SidebarProps {
   lastUpdated: Date;
 }
 
+export function getActiveNavPath(location: string): string {
+  if (location === "/" || location === "") return "/";
+  const match = NAV_ITEMS.find(
+    (item) => item.path !== "/" && location.startsWith(item.path),
+  );
+  return match ? match.path : "/";
+}
+
 export function Sidebar({ alertCount, isLive, lastUpdated }: SidebarProps) {
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
 
   const timeStr = lastUpdated.toLocaleTimeString([], {
     hour: "2-digit",
@@ -33,8 +41,7 @@ export function Sidebar({ alertCount, isLive, lastUpdated }: SidebarProps) {
     hour12: false,
   });
 
-  const isRouteActive = (path: string) =>
-    path === "/" ? location === "/" || location === "" : location.startsWith(path);
+  const activePath = getActiveNavPath(location);
 
   return (
     <>
@@ -57,7 +64,7 @@ export function Sidebar({ alertCount, isLive, lastUpdated }: SidebarProps) {
 
         <nav className="flex-1 p-2 flex flex-col gap-0.5 overflow-y-auto" aria-label="Primary">
           {NAV_ITEMS.map(({ label, path, testId, icon: Icon }) => {
-            const active = isRouteActive(path);
+            const active = activePath === path;
             return (
               <Link
                 key={path}
@@ -102,42 +109,28 @@ export function Sidebar({ alertCount, isLive, lastUpdated }: SidebarProps) {
         </div>
       </GlassSurface>
 
-      <GlassSurface
-        as="nav"
-        radius="capsule"
-        floating
-        className="md:hidden fixed bottom-3 left-3 right-3 z-40 min-h-14 py-1 grid grid-cols-5 px-2"
-        data-testid="bottom-tab-bar"
-        aria-label="Mobile Navigation"
-      >
-        {NAV_ITEMS.map(({ label, path, testId, icon: Icon }) => {
-          const active = isRouteActive(path);
-          return (
-            <Link
-              key={path}
-              href={path}
-              data-testid={`bottom-tab-${testId}`}
-              className={`flex flex-col items-center justify-center gap-0.5 transition-colors ${
-                active ? "text-[var(--fg)] font-medium" : "text-[var(--fg-muted)]"
-              }`}
-            >
-              <span className="relative">
-                <Icon
-                  className={`w-4 h-4 ${active ? "text-[var(--accent)]" : ""}`}
-                  strokeWidth={active ? 2 : 1.75}
-                />
-                {path === "/alerts" && alertCount > 0 && (
-                  <span
-                    className="absolute -top-0.5 -right-1 w-1.5 h-1.5 rounded-full bg-[var(--danger)]"
-                    aria-label={`${alertCount} active alerts`}
-                  />
-                )}
-              </span>
-              <span className="text-[11px] leading-snug truncate py-0.5 px-0.5 max-w-full">{label}</span>
-            </Link>
-          );
-        })}
-      </GlassSurface>
+      <div className="md:hidden fixed bottom-3 left-0 right-0 z-40 flex justify-center px-3 pointer-events-none">
+        <div className="pointer-events-auto max-w-full">
+          <GlassTabBar
+            aria-label="Mobile Navigation"
+            value={activePath}
+            onValueChange={(nextPath) => {
+              if (nextPath !== activePath) setLocation(nextPath);
+            }}
+            data-testid="bottom-tab-bar"
+          >
+            {NAV_ITEMS.map(({ label, path, testId, icon: Icon }) => (
+              <GlassTab
+                key={path}
+                value={path}
+                label={path === "/alerts" && alertCount > 0 ? `${label} (${alertCount > 99 ? "99+" : alertCount})` : label}
+                data-testid={`bottom-tab-${testId}`}
+                icon={<Icon strokeWidth={activePath === path ? 2 : 1.75} />}
+              />
+            ))}
+          </GlassTabBar>
+        </div>
+      </div>
     </>
   );
 }

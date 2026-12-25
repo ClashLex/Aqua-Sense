@@ -19,6 +19,7 @@ import {
 } from "../utils/syntheticHistory";
 import { Badge } from "@/components/ui/badge";
 import { Dropdown, type DropdownOption } from "@/components/ui/dropdown";
+import { GlassSegmented, GlassSegmentedItem } from "liquidui/react";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 
 const METRIC_COLORS: Record<MetricType, string> = {
@@ -206,21 +207,24 @@ export function Analytics() {
             options={stationOptions}
             testId="analytics-station-dropdown"
           />
-          <div className="concentric-track inline-flex gap-1 shrink-0">
+          <GlassSegmented
+            floating
+            kind="radio"
+            aria-label="Time range"
+            value={range}
+            onValueChange={(r) => setRange(r as TimeRange)}
+            className="shrink-0"
+          >
             {TIME_RANGES.map((r) => (
-              <button
+              <GlassSegmentedItem
                 key={r}
-                type="button"
-                onClick={() => setRange(r)}
+                value={r}
                 data-testid={`time-range-${r}`}
-                className={`concentric-item px-2 py-1 font-mono tabular-nums text-xs font-medium transition-colors ${
-                  range === r ? "bg-[var(--surface-subtle)] text-[var(--fg)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
-                }`}
               >
                 {r}
-              </button>
+              </GlassSegmentedItem>
             ))}
-          </div>
+          </GlassSegmented>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-xs" data-testid="summary-stats">
           <span className="text-[var(--fg-muted)]">Overall WQI <strong className="font-mono tabular-nums ml-1" style={{ color: fleetColor }}>{fleetScore}</strong></span>

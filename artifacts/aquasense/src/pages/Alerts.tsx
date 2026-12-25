@@ -11,7 +11,7 @@ import { METRICS } from "../utils/sensorModels";
 import {
   AnomalyEvent, CONSECUTIVE_UNSAFE_READINGS, AUTO_RESOLVE_SAFE_READINGS,
 } from "../utils/anomalyEngine";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { GlassSegmented, GlassSegmentedItem } from "liquidui/react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dropdown, type DropdownOption } from "@/components/ui/dropdown";
@@ -127,13 +127,17 @@ export function Alerts() {
     <div className="space-y-4" data-testid="alerts-page">
       {/* Filter toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[var(--surface)] border border-[var(--line)] rounded-lg px-4 py-2.5">
-        <Tabs value={statusTab} onValueChange={(v) => setStatusTab(v as StatusTab)}>
-          <TabsList className="h-8">
-            <TabsTrigger value="active" className="text-xs font-mono tabular-nums">Active ({active.length})</TabsTrigger>
-            <TabsTrigger value="resolved" className="text-xs font-mono tabular-nums">Resolved ({resolved.length})</TabsTrigger>
-            <TabsTrigger value="all" className="text-xs font-mono tabular-nums">All ({anomalies.length})</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <GlassSegmented
+          floating
+          kind="tabs"
+          aria-label="Alert status filter"
+          value={statusTab}
+          onValueChange={(v) => setStatusTab(v as StatusTab)}
+        >
+          <GlassSegmentedItem value="active">Active ({active.length})</GlassSegmentedItem>
+          <GlassSegmentedItem value="resolved">Resolved ({resolved.length})</GlassSegmentedItem>
+          <GlassSegmentedItem value="all">All ({anomalies.length})</GlassSegmentedItem>
+        </GlassSegmented>
 
         <div className="flex flex-wrap items-center gap-2">
           <Dropdown
