@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useEffect, type CSSProperties } from "react";
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import { GlassScene } from "liquidui/react";
@@ -7,16 +7,17 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import { Dashboard } from "./pages/Dashboard";
-import { Analytics } from "./pages/Analytics";
-import { Alerts } from "./pages/Alerts";
-import { Assistant } from "./pages/Assistant";
-import { Guide } from "./pages/Guide";
-import NotFound from "@/pages/not-found";
 import { useSensorData, SensorDataProvider } from "./hooks/useSensorData";
-import { CopilotChat } from "./components/CopilotChat";
 import { ThemeProvider, useTheme } from "./contexts/ThemeContext";
 import Dither from "@/components/reactbits/Dither";
 import { Sounds } from "tonette";
+
+const Analytics = lazy(() => import("./pages/Analytics").then((m) => ({ default: m.Analytics })));
+const Alerts = lazy(() => import("./pages/Alerts").then((m) => ({ default: m.Alerts })));
+const Assistant = lazy(() => import("./pages/Assistant").then((m) => ({ default: m.Assistant })));
+const Guide = lazy(() => import("./pages/Guide").then((m) => ({ default: m.Guide })));
+const NotFound = lazy(() => import("@/pages/not-found"));
+const CopilotChat = lazy(() => import("./components/CopilotChat").then((m) => ({ default: m.CopilotChat })));
 
 function getPageTitle(location: string): string {
   if (location === "/" || location === "") return "Overview";
@@ -29,16 +30,6 @@ function getPageTitle(location: string): string {
 
 function AmbientDither() {
   const { theme } = useTheme();
-  const [motionOK, setMotionOK] = useState(false);
-
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setMotionOK(!mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
-
   const isLight = theme === "light";
 
   return (
@@ -50,17 +41,25 @@ function AmbientDither() {
         ditherMode="bayer4"
         pixelSize={3}
         colorNum={4}
-        waveSpeed={0.015}
+        waveSpeed={0}
         waveFrequency={2.2}
         waveAmplitude={0.24}
         backgroundColor={isLight ? "#f6f9fb" : "#000000"}
         waveColor={isLight ? "#94b8c6" : "#1f5a60"}
-        disableAnimation={!motionOK}
+        disableAnimation
         enableMouseInteraction={false}
         clickRipple={false}
         intro={false}
         dpr={1}
       />
+    </div>
+  );
+}
+
+function PageFallback() {
+  return (
+    <div className="py-12 text-center text-sm text-[var(--fg-muted)]">
+      Loading view…
     </div>
   );
 }
@@ -104,18 +103,22 @@ function AppShell() {
               isAssistant ? "py-4 pb-24 md:py-5 md:pb-5" : "py-5 pb-24 md:py-6 md:pb-16"
             }`}
           >
-            <Switch>
-              <Route path="/" component={Dashboard} />
-              <Route path="/analytics" component={Analytics} />
-              <Route path="/alerts" component={Alerts} />
-              <Route path="/assistant" component={Assistant} />
-              <Route path="/guide" component={Guide} />
-              <Route component={NotFound} />
-            </Switch>
+            <Suspense fallback={<PageFallback />}>
+              <Switch>
+                <Route path="/" component={Dashboard} />
+                <Route path="/analytics" component={Analytics} />
+                <Route path="/alerts" component={Alerts} />
+                <Route path="/assistant" component={Assistant} />
+                <Route path="/guide" component={Guide} />
+                <Route component={NotFound} />
+              </Switch>
+            </Suspense>
           </main>
         </div>
 
-        <CopilotChat />
+        <Suspense fallback={null}>
+          <CopilotChat />
+        </Suspense>
       </div>
     </GlassScene>
   );

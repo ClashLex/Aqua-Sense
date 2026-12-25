@@ -73,9 +73,9 @@ export function Dashboard() {
               tilt={52}
               fogDepth={18}
               sheen={0.14}
-              speed={0.18}
+              speed={0.14}
               grain={0}
-              quality="medium"
+              quality="low"
               intro={false}
               mouseInteraction={false}
               swellOnClick={false}
