@@ -1,4 +1,5 @@
 import { Link, useLocation } from "wouter";
+import { GlassSurface } from "liquidui/react";
 import {
   OverviewIcon,
   AnalyticsIcon,
@@ -37,13 +38,19 @@ export function Sidebar({ alertCount, isLive, lastUpdated }: SidebarProps) {
 
   return (
     <>
-      <aside
-        className="hidden md:flex fixed top-0 left-0 bottom-0 w-[220px] z-40 flex-col bg-[var(--surface)] border-r border-[var(--line)]"
+      <GlassSurface
+        as="aside"
+        radius={18}
+        floating
+        className="hidden md:flex fixed top-2.5 left-2.5 bottom-2.5 w-[208px] z-40 flex-col"
         data-testid="sidebar"
       >
         <div className="flex items-center gap-2.5 h-12 px-4 border-b border-[var(--line)] shrink-0">
           <AquaBrandIcon className="w-4 h-4 text-[var(--accent)] shrink-0" strokeWidth={1.85} />
-          <span className="text-sm font-semibold text-[var(--fg)] tracking-tight">
+          <span
+            className="text-xl font-bold text-[var(--fg)] leading-none"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
             AquaSense
           </span>
         </div>
@@ -56,10 +63,10 @@ export function Sidebar({ alertCount, isLive, lastUpdated }: SidebarProps) {
                 key={path}
                 href={path}
                 data-testid={`sidebar-link-${testId}`}
-                className={`flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[13px] transition-colors ${
+                className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[15px] transition-colors ${
                   active
-                    ? "bg-[var(--surface-subtle)] text-[var(--fg)] font-medium"
-                    : "text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--surface-subtle)]"
+                    ? "bg-[var(--accent-soft)] text-[var(--fg)] font-medium"
+                    : "text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--surface-subtle)]/70"
                 }`}
               >
                 <Icon
@@ -93,10 +100,13 @@ export function Sidebar({ alertCount, isLive, lastUpdated }: SidebarProps) {
             {timeStr}
           </span>
         </div>
-      </aside>
+      </GlassSurface>
 
-      <nav
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-[var(--surface)] border-t border-[var(--line)] grid grid-cols-5"
+      <GlassSurface
+        as="nav"
+        radius="capsule"
+        floating
+        className="md:hidden fixed bottom-3 left-3 right-3 z-40 h-14 grid grid-cols-5 px-2"
         data-testid="bottom-tab-bar"
         aria-label="Mobile Navigation"
       >
@@ -107,7 +117,7 @@ export function Sidebar({ alertCount, isLive, lastUpdated }: SidebarProps) {
               key={path}
               href={path}
               data-testid={`bottom-tab-${testId}`}
-              className={`flex flex-col items-center justify-center gap-1 transition-colors ${
+              className={`flex flex-col items-center justify-center gap-0.5 transition-colors ${
                 active ? "text-[var(--fg)] font-medium" : "text-[var(--fg-muted)]"
               }`}
             >
@@ -123,11 +133,11 @@ export function Sidebar({ alertCount, isLive, lastUpdated }: SidebarProps) {
                   />
                 )}
               </span>
-              <span className="text-[10px] leading-none truncate">{label}</span>
+              <span className="text-[11px] leading-none truncate">{label}</span>
             </Link>
           );
         })}
-      </nav>
+      </GlassSurface>
     </>
   );
 }

@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { play } from "tonette";
+import { GlassSurface } from "liquidui/react";
 import {
   CheckIcon as Check,
   ChevronDownIcon as ChevronDown,
@@ -298,79 +299,85 @@ export function Dropdown<T extends string>({
       </button>
 
       {open && (
-        <ul
-          ref={listRef}
-          id={listboxId}
-          role="listbox"
-          aria-label={ariaLabel}
+        <GlassSurface
+          radius={12}
+          floating
           className={cn(
-            "absolute z-50 min-w-full w-max max-w-[260px] max-h-64 overflow-y-auto rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] p-1 shadow-lg",
+            "absolute z-50 min-w-full w-max max-w-[260px] p-1",
             "animate-in fade-in-0 zoom-in-95 duration-100 motion-reduce:animate-none",
             openUpward ? "bottom-full mb-1.5 origin-bottom" : "top-full mt-1.5 origin-top",
             align === "end" ? "right-0" : "left-0",
             menuClassName,
           )}
         >
-          {options.map((opt, idx) => {
-            const isSelected = opt.value === value;
-            const isActive = idx === activeIndex;
-            return (
-              <li
-                key={opt.value}
-                id={`${listboxId}-opt-${idx}`}
-                role="option"
-                aria-selected={isSelected}
-                aria-disabled={opt.disabled || undefined}
-                data-sound="none"
-                onMouseEnter={() => {
-                  if (!opt.disabled) setActiveIndex(idx);
-                }}
-                onMouseDown={(e) => {
-                  // Prevent trigger blur before selection runs.
-                  e.preventDefault();
-                }}
-                onClick={() => selectOption(opt)}
-                className={cn(
-                  "flex items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-xs select-none transition-colors",
-                  opt.disabled
-                    ? "opacity-45 cursor-not-allowed text-[var(--fg-muted)]"
-                    : "cursor-pointer",
-                  isActive && !opt.disabled
-                    ? "bg-[var(--surface-subtle)] text-[var(--fg)]"
-                    : "text-[var(--fg-secondary)]",
-                  isSelected && "font-medium text-[var(--fg)]",
-                )}
-              >
-                <span className="flex items-center gap-2 min-w-0 truncate">
-                  {opt.dotColor && (
-                    <span
-                      className="w-1.5 h-1.5 rounded-full shrink-0"
-                      style={{ backgroundColor: opt.dotColor }}
-                    />
+          <ul
+            ref={listRef}
+            id={listboxId}
+            role="listbox"
+            aria-label={ariaLabel}
+            className="max-h-64 overflow-y-auto"
+          >
+            {options.map((opt, idx) => {
+              const isSelected = opt.value === value;
+              const isActive = idx === activeIndex;
+              return (
+                <li
+                  key={opt.value}
+                  id={`${listboxId}-opt-${idx}`}
+                  role="option"
+                  aria-selected={isSelected}
+                  aria-disabled={opt.disabled || undefined}
+                  data-sound="none"
+                  onMouseEnter={() => {
+                    if (!opt.disabled) setActiveIndex(idx);
+                  }}
+                  onMouseDown={(e) => {
+                    // Prevent trigger blur before selection runs.
+                    e.preventDefault();
+                  }}
+                  onClick={() => selectOption(opt)}
+                  className={cn(
+                    "flex items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-sm select-none transition-colors",
+                    opt.disabled
+                      ? "opacity-45 cursor-not-allowed text-[var(--fg-muted)]"
+                      : "cursor-pointer",
+                    isActive && !opt.disabled
+                      ? "bg-[var(--surface-subtle)]/80 text-[var(--fg)]"
+                      : "text-[var(--fg-secondary)]",
+                    isSelected && "font-medium text-[var(--fg)]",
                   )}
-                  {opt.icon && (
-                    <span className="shrink-0 text-[var(--fg-muted)]">
-                      {opt.icon}
-                    </span>
-                  )}
-                  <span className="truncate">{opt.label}</span>
-                </span>
-                <span className="flex items-center gap-1.5 shrink-0">
-                  {opt.meta && (
-                    <span className="font-mono tabular-nums text-[11px] text-[var(--fg-muted)]">
-                      {opt.meta}
-                    </span>
-                  )}
-                  <span className="w-3.5 h-3.5 inline-flex items-center justify-center">
-                    {isSelected && (
-                      <Check className="w-3.5 h-3.5 text-[var(--accent)]" />
+                >
+                  <span className="flex items-center gap-2 min-w-0 truncate">
+                    {opt.dotColor && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: opt.dotColor }}
+                      />
                     )}
+                    {opt.icon && (
+                      <span className="shrink-0 text-[var(--fg-muted)]">
+                        {opt.icon}
+                      </span>
+                    )}
+                    <span className="truncate">{opt.label}</span>
                   </span>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    {opt.meta && (
+                      <span className="font-mono tabular-nums text-[11px] text-[var(--fg-muted)]">
+                        {opt.meta}
+                      </span>
+                    )}
+                    <span className="w-3.5 h-3.5 inline-flex items-center justify-center">
+                      {isSelected && (
+                        <Check className="w-3.5 h-3.5 text-[var(--accent)]" />
+                      )}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </GlassSurface>
       )}
     </div>
   );

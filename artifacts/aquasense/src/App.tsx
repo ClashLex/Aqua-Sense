@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
+import { GlassScene } from "liquidui/react";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Sidebar } from "./components/Sidebar";
@@ -66,6 +67,7 @@ function AmbientDither() {
 
 function AppShell() {
   const { lastUpdated, anomalies } = useSensorData();
+  const { theme } = useTheme();
   const activeAlerts = anomalies.filter((a) => !a.resolved).length;
   const [location] = useLocation();
 
@@ -78,18 +80,28 @@ function AppShell() {
   const isAssistant = location.startsWith("/assistant");
 
   return (
-    <div className="relative min-h-screen overflow-x-clip text-[var(--fg)]">
+    <GlassScene
+      appearance={theme}
+      material="regular"
+      backdrop={theme === "dark" ? "#000000" : "#f6f9fb"}
+      className="relative min-h-screen overflow-x-clip text-[var(--fg)]"
+      style={
+        {
+          "--lg-accent": theme === "dark" ? "#27b5bc" : "#0e7490",
+        } as CSSProperties
+      }
+    >
       <AmbientDither />
 
       <div className="relative z-10 min-h-screen">
         <Sidebar alertCount={activeAlerts} isLive={isLive} lastUpdated={lastUpdated} />
 
-        <div className="md:pl-[220px] flex flex-col min-h-screen min-w-0">
+        <div className="md:pl-[228px] flex flex-col min-h-screen min-w-0">
           <TopBar title={title} alertCount={activeAlerts} />
 
           <main
             className={`flex-1 w-full min-w-0 max-w-[1200px] mx-auto px-4 sm:px-6 ${
-              isAssistant ? "py-4 pb-20 md:py-5 md:pb-5" : "py-5 pb-20 md:py-6 md:pb-16"
+              isAssistant ? "py-4 pb-24 md:py-5 md:pb-5" : "py-5 pb-24 md:py-6 md:pb-16"
             }`}
           >
             <Switch>
@@ -105,7 +117,7 @@ function AppShell() {
 
         <CopilotChat />
       </div>
-    </div>
+    </GlassScene>
   );
 }
 

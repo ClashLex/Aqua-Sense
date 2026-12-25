@@ -1,5 +1,6 @@
 import { Link } from "wouter";
 import { play } from "tonette";
+import { GlassButton, GlassSurface } from "liquidui/react";
 import {
   AlertsIcon as Bell,
   MoonIcon as Moon,
@@ -21,12 +22,15 @@ export function TopBar({ title, alertCount }: TopBarProps) {
   };
 
   return (
-    <header
-      className="sticky top-0 z-30 h-12 bg-[var(--surface)] border-b border-[var(--line)] flex items-center justify-between gap-4 px-4 sm:px-6 shrink-0"
+    <GlassSurface
+      as="header"
+      radius={14}
+      floating
+      className="sticky top-2.5 z-30 mx-4 sm:mx-6 mt-2.5 h-12 flex items-center justify-between gap-4 px-4 shrink-0"
       data-testid="top-bar"
     >
       <h1
-        className="text-sm font-semibold text-[var(--fg)] truncate"
+        className="text-xl font-bold text-[var(--fg)] truncate leading-none"
         data-testid="page-title"
       >
         {title}
@@ -36,7 +40,7 @@ export function TopBar({ title, alertCount }: TopBarProps) {
         {alertCount > 0 && (
           <Link
             href="/alerts"
-            className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-[var(--danger)] transition-colors"
+            className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full border border-[var(--line)] bg-[var(--danger-soft)] hover:opacity-90 text-[var(--danger)] transition-opacity"
             aria-label={`${alertCount} active alerts`}
           >
             <Bell className="w-3.5 h-3.5 shrink-0" />
@@ -46,23 +50,24 @@ export function TopBar({ title, alertCount }: TopBarProps) {
           </Link>
         )}
 
-        <button
+        <GlassButton
           type="button"
+          radius="capsule"
           onClick={handleToggleTheme}
           data-sound="none"
           data-testid="theme-toggle"
           aria-label={
             theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
           }
-          className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--surface-subtle)] transition-colors"
+          className="inline-flex items-center justify-center h-8 w-8 p-0 text-[var(--fg)]"
         >
           {theme === "dark" ? (
             <Sun className="w-4 h-4" />
           ) : (
             <Moon className="w-4 h-4" />
           )}
-        </button>
+        </GlassButton>
       </div>
-    </header>
+    </GlassSurface>
   );
 }

@@ -75,6 +75,7 @@
     "zod": "catalog:"
   },
   "dependencies": {
+    "liquidui": "github:Leo66Gao/Liquid-Glass",
     "tonette": "^0.1.0"
   }
 }

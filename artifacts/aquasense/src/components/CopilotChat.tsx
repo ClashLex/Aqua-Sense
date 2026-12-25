@@ -15,6 +15,7 @@ import {
 } from "../lib/ai-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { GlassButton, GlassSurface } from "liquidui/react";
 
 const QUICK_QUESTIONS = [
   "Is the water safe right now?",
@@ -118,22 +119,27 @@ export function CopilotChat() {
 
   return (
     <>
-      <Button
-        type="button" variant="outline" size="sm"
+      <GlassButton
+        type="button"
+        variant={open ? "plain" : "prominent"}
+        radius="capsule"
         onClick={() => {
           play("open", open ? { transpose: -5 } : undefined);
           setOpen((p) => !p);
         }}
         data-sound="none"
-        aria-label={open ? "Close AI chat" : "Open AI chat"} data-testid="copilot-fab"
-        className="hidden md:inline-flex fixed bottom-5 right-5 z-50 bg-[var(--surface)] border-[var(--line)] shadow-sm"
+        aria-label={open ? "Close AI chat" : "Open AI chat"}
+        data-testid="copilot-fab"
+        className="hidden md:inline-flex fixed bottom-5 right-5 z-50 h-9 px-4 text-sm font-medium"
       >
         {open ? "Close" : "Assistant"}
-      </Button>
+      </GlassButton>
 
       {open && (
-        <div
-          className="fixed bottom-32 md:bottom-16 right-5 z-50 w-[360px] max-w-[calc(100vw-2rem)] h-[480px] bg-[var(--surface)] border border-[var(--line)] rounded-lg shadow-lg flex flex-col overflow-hidden"
+        <GlassSurface
+          radius={20}
+          floating
+          className="fixed bottom-32 md:bottom-16 right-5 z-50 w-[360px] max-w-[calc(100vw-2rem)] h-[480px] flex flex-col overflow-hidden"
           data-testid="copilot-panel"
         >
           <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[var(--line)] shrink-0">
@@ -219,7 +225,7 @@ export function CopilotChat() {
               </div>
             </>
           )}
-        </div>
+        </GlassSurface>
       )}
     </>
   );
