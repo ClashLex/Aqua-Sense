@@ -1,10 +1,5 @@
-const API_BASE = import.meta.env.VITE_AI_BASE_URL || "https://openrouter.ai/api/v1";
-const MODEL = import.meta.env.VITE_AI_MODEL || "google/gemini-2.5-flash:free";
-
-// NOTE: no API key is ever read from the build environment here. The server
-// (Vite dev middleware / Cloudflare Worker) holds the key and proxies
-// /api/chat. Users on static hosting can supply their own key via the UI,
-// which is stored in localStorage and used for direct browser calls.
+// Demo mode: Assistant and Copilot responses are hardcoded using the live
+// simulated telemetry snapshot so visitors can test the UI without an API key.
 
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
@@ -39,57 +34,23 @@ export function setCustomApiKey(key: string) {
   }
 }
 
-// ─── Backend availability ────────────────────────────────────────────────────
-//
-// Whether /api/chat exists depends on the deployment: it is always present in
-// dev (Vite middleware) and on Cloudflare (Worker), but missing on plain static
-// hosting. Probe once per page load so the UI can offer the custom-key setup
-// instead of failing every request with a 404.
-
-type BackendStatus = "unknown" | "available" | "missing";
-
-let backendStatus: BackendStatus = import.meta.env.DEV ? "available" : "unknown";
-let backendProbe: Promise<BackendStatus> | null = null;
-
-async function probeBackend(): Promise<BackendStatus> {
-  if (backendStatus !== "unknown") return backendStatus;
-  if (!backendProbe) {
-    backendProbe = (async () => {
-      try {
-        const response = await fetch("/api/chat", { method: "GET" });
-        const contentType = response.headers.get("content-type") || "";
-        // The Worker and dev middleware answer non-POST requests with 405;
-        // a static host answers 404 or an HTML fallback page (SPA rewrites).
-        const exists = response.status !== 404 && !contentType.includes("text/html");
-        backendStatus = exists ? "available" : "missing";
-      } catch {
-        backendStatus = "missing";
-      }
-      return backendStatus;
-    })();
-    return backendProbe;
-  }
-  return backendProbe;
-}
+export const DEMO_QUOTE = "“This is hardcoded since it's a demo website.”";
 
 export function isAIConfigured(): boolean {
-  return getCustomApiKey().length > 0 || backendStatus !== "missing";
+  return true;
 }
 
-/** Probes the proxy once per page load and reports whether AI chat can run. */
+/** Always ready in demo mode with hardcoded telemetry-aware answers. */
 export async function ensureAIBackendChecked(): Promise<boolean> {
-  if (getCustomApiKey().length > 0) return true;
-  await probeBackend();
-  return isAIConfigured();
+  return true;
 }
 
 export function getAIModel(): string {
-  return MODEL;
+  return "hardcoded-demo";
 }
 
 export function getAIProvider(): string {
-  if (API_BASE.includes("openrouter")) return "OpenRouter";
-  return "Custom";
+  return "AquaSense Demo";
 }
 
 /** True when an error means the user should (re)configure an API key. */
@@ -98,24 +59,132 @@ export function isKeySetupError(message: string): boolean {
   return /API error (401|403|404|500)/.test(message);
 }
 
-// ─── Streaming chat ──────────────────────────────────────────────────────────
+// ─── Hardcoded demo response engine ──────────────────────────────────────────
 
-function describeApiError(status: number, body: string): string {
-  let detail = "";
-  try {
-    const parsed = JSON.parse(body);
-    if (parsed && typeof parsed.error === "string") detail = parsed.error;
-    else if (parsed && typeof parsed.message === "string") detail = parsed.message;
-  } catch {
-    detail = body.trim().slice(0, 200);
+interface ParsedStation {
+  name: string;
+  offline: boolean;
+  summary: string;
+  pH?: string;
+  turbidity?: string;
+  temp?: string;
+  doVal?: string;
+  tds?: string;
+  hasDanger: boolean;
+  hasWarning: boolean;
+}
+
+function parseSensorContext(systemPrompt: string): {
+  stations: ParsedStation[];
+  score: number | null;
+} {
+  const stations: ParsedStation[] = [];
+  const scoreMatch = systemPrompt.match(/Overall Water Quality Score:\s*(\d+)\/100/);
+  const score = scoreMatch ? Number(scoreMatch[1]) : null;
+
+  for (const line of systemPrompt.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("- ")) continue;
+    const body = trimmed.slice(2);
+    const colonIdx = body.indexOf(":");
+    if (colonIdx < 0) continue;
+    const name = body.slice(0, colonIdx).trim();
+    const rest = body.slice(colonIdx + 1).trim();
+    if (rest === "OFFLINE") {
+      stations.push({ name, offline: true, summary: "OFFLINE", hasDanger: true, hasWarning: false });
+      continue;
+    }
+    stations.push({
+      name,
+      offline: false,
+      summary: rest,
+      pH: rest.match(/pH\s+([\d.]+\s*\([^)]+\))/)?.[1],
+      turbidity: rest.match(/Turbidity\s+([\d.]+\s*NTU\s*\([^)]+\))/)?.[1],
+      temp: rest.match(/Temp\s+([\d.]+°C\s*\([^)]+\))/)?.[1],
+      doVal: rest.match(/DO\s+([\d.]+\s*mg\/L\s*\([^)]+\))/)?.[1],
+      tds: rest.match(/TDS\s+([\d.]+\s*ppm\s*\([^)]+\))/)?.[1],
+      hasDanger: rest.includes("(DANGER)"),
+      hasWarning: rest.includes("(WARNING)"),
+    });
   }
-  if (!detail) {
-    detail =
-      status === 404
-        ? "AI backend not available on this deployment."
-        : "The AI provider rejected the request.";
+
+  return { stations, score };
+}
+
+function buildHardcodedAnswer(question: string, systemPrompt: string): string {
+  const q = question.toLowerCase();
+  const { stations, score } = parseSensorContext(systemPrompt);
+  const online = stations.filter((s) => !s.offline);
+  const offline = stations.filter((s) => s.offline);
+  const dangerStations = online.filter((s) => s.hasDanger);
+  const warningStations = online.filter((s) => !s.hasDanger && s.hasWarning);
+  const scoreText = score !== null ? `${score}/100` : "nominal";
+
+  let body: string;
+
+  if (/drink|safe|potable|quality/.test(q)) {
+    if (dangerStations.length > 0) {
+      body =
+        `Advisory: Do not treat raw water as potable right now. Overall WQI is ${scoreText}, with critical readings at ${dangerStations.map((s) => s.name).join(", ")}. ` +
+        `Inspect filtration/chlorination stages and verify turbidity and pH return to safe ranges (pH 6.5–8.5, turbidity <4 NTU) before distribution.`;
+    } else if (warningStations.length > 0) {
+      body =
+        `Water quality is currently marginal (WQI ${scoreText}), with warning-level readings at ${warningStations.map((s) => s.name).join(", ")}. ` +
+        `Standard treatment should continue while operators monitor trend stability over the next few sampling cycles.`;
+    } else {
+      body =
+        `Yes — all ${online.length} online stations are within safe drinking-water thresholds with an overall WQI of ${scoreText}. ` +
+        `pH, turbidity, dissolved oxygen, temperature, and TDS are all holding steady in their target bands.`;
+    }
+  } else if (/turbid|cloud|sediment|ntu/.test(q)) {
+    const details = online.map((s) => `${s.name}: ${s.turbidity ?? "normal"}`).join("; ");
+    body =
+      `Current turbidity across online stations — ${details || "all within <4 NTU"}. ` +
+      `Elevated turbidity is typically driven by storm runoff, suspended silt, or filter breakthrough; anything above 4 NTU warrants coagulation/backwash checks, and >10 NTU triggers a critical alert.`;
+  } else if (/\bph\b|acid|alkal/.test(q)) {
+    const details = online.map((s) => `${s.name}: ${s.pH ?? "normal"}`).join("; ");
+    body =
+      `Current pH readings — ${details || "within 6.5–8.5"}. ` +
+      `Safe potable water sits between 6.5 and 8.5; values below 6.0 increase pipe corrosion risk, while values above 9.0 reduce disinfection efficiency.`;
+  } else if (/temp|oxygen|\bdo\b|trend/.test(q)) {
+    const details = online
+      .map((s) => `${s.name}: Temp ${s.temp ?? "normal"}, DO ${s.doVal ?? "normal"}`)
+      .join("; ");
+    body =
+      `Temperature & dissolved oxygen snapshot — ${details || "all within safe ranges"}. ` +
+      `Warmer water holds less dissolved oxygen, so if temperatures climb above 25°C watch for DO dipping toward the 6 mg/L warning threshold.`;
+  } else if (/tds|solid|mineral|ppm/.test(q)) {
+    const details = online.map((s) => `${s.name}: ${s.tds ?? "normal"}`).join("; ");
+    body =
+      `Total Dissolved Solids (TDS) — ${details || "under 500 ppm"}. ` +
+      `Readings below 500 ppm are ideal for drinking water; 500–1000 ppm indicates elevated mineral load, and >1000 ppm triggers a critical alert.`;
+  } else if (/anomal|alert|crisis|danger|warn|offline|issue|problem/.test(q)) {
+    if (dangerStations.length > 0 || warningStations.length > 0 || offline.length > 0) {
+      const parts: string[] = [];
+      if (dangerStations.length > 0) parts.push(`CRITICAL at ${dangerStations.map((s) => s.name).join(", ")}`);
+      if (warningStations.length > 0) parts.push(`WARNING at ${warningStations.map((s) => s.name).join(", ")}`);
+      if (offline.length > 0) parts.push(`OFFLINE: ${offline.map((s) => s.name).join(", ")}`);
+      body = `Active network issues detected (${parts.join(" · ")}). Overall WQI is ${scoreText}. Check the Alerts page to acknowledge or inspect threshold breaches.`;
+    } else {
+      body = `No active anomalies across ${online.length} online stations (overall WQI ${scoreText}). Every monitored parameter is currently inside its safe operating band.`;
+    }
+  } else {
+    const targetStation = stations.find((s) => q.includes(s.name.toLowerCase()) || q.includes(s.name.split(" ")[0].toLowerCase()));
+    if (targetStation) {
+      body = targetStation.offline
+        ? `${targetStation.name} is currently OFFLINE. Check probe power and ESP32 telemetry connectivity.`
+        : `${targetStation.name} live telemetry: ${targetStation.summary}. Overall fleet WQI is ${scoreText}.`;
+    } else {
+      const snapshot = online
+        .map((s) => `${s.name} (pH ${s.pH ?? "ok"}, Turbidity ${s.turbidity ?? "ok"})`)
+        .join(" · ");
+      body =
+        `Fleet status: Overall WQI is ${scoreText} across ${online.length}/${stations.length} online stations. ` +
+        `${snapshot || "All sensors are operating within safe thresholds."} Ask about pH, turbidity, dissolved oxygen, TDS, or anomalies for a targeted breakdown.`;
+    }
   }
-  return `API error ${status}: ${detail}`;
+
+  return `${body}\n\n${DEMO_QUOTE}`;
 }
 
 export async function streamChat(
@@ -123,76 +192,29 @@ export async function streamChat(
   callbacks: StreamCallbacks,
   signal?: AbortSignal,
 ): Promise<void> {
-  const customKey = getCustomApiKey();
-  const isDirect = customKey.length > 0;
-  const endpoint = isDirect ? `${API_BASE}/chat/completions` : "/api/chat";
+  const systemPrompt = messages.find((m) => m.role === "system")?.content ?? "";
+  const lastUser = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
+  const fullAnswer = buildHardcodedAnswer(lastUser, systemPrompt);
+  const chunks = fullAnswer.match(/\S+\s*/g) ?? [fullAnswer];
 
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
-
-  if (isDirect) {
-    headers["Authorization"] = `Bearer ${customKey}`;
+  for (const chunk of chunks) {
+    if (signal?.aborted) return;
+    callbacks.onToken(chunk);
+    await new Promise<void>((resolve) => {
+      const id = setTimeout(resolve, 18);
+      signal?.addEventListener(
+        "abort",
+        () => {
+          clearTimeout(id);
+          resolve();
+        },
+        { once: true },
+      );
+    });
   }
 
-  try {
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        model: MODEL,
-        messages,
-        stream: true,
-        max_tokens: 1024,
-        temperature: 0.7,
-      }),
-      signal,
-    });
-
-    if (!response.ok) {
-      const text = await response.text().catch(() => "");
-      callbacks.onError(new Error(describeApiError(response.status, text)));
-      return;
-    }
-
-    const reader = response.body?.getReader();
-    if (!reader) {
-      callbacks.onError(new Error("No response body"));
-      return;
-    }
-
-    const decoder = new TextDecoder();
-    let buffer = "";
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() || "";
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed || !trimmed.startsWith("data: ")) continue;
-        const data = trimmed.slice(6);
-        if (data === "[DONE]") {
-          callbacks.onDone();
-          return;
-        }
-        try {
-          const parsed = JSON.parse(data);
-          const delta = parsed.choices?.[0]?.delta?.content;
-          if (delta) callbacks.onToken(delta);
-        } catch {
-          // skip malformed JSON lines
-        }
-      }
-    }
+  if (!signal?.aborted) {
     callbacks.onDone();
-  } catch (err) {
-    if ((err as Error).name === "AbortError") return;
-    callbacks.onError(err as Error);
   }
 }
 

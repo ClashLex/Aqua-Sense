@@ -163,6 +163,29 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: path.resolve(import.meta.dirname, "dist/public"),
       emptyOutDir: true,
+      target: "es2022",
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes("node_modules")) return;
+            if (id.includes("recharts") || id.includes("d3-") || id.includes("victory-vendor")) {
+              return "vendor-charts";
+            }
+            if (id.includes("liquidui")) {
+              return "vendor-liquidui";
+            }
+            if (id.includes("@radix-ui")) {
+              return "vendor-radix";
+            }
+            if (id.includes("@winkfold/avatars")) {
+              return "vendor-avatars";
+            }
+            if (id.includes("react-dom") || id.includes("/react/") || id.includes("wouter")) {
+              return "vendor-react";
+            }
+          },
+        },
+      },
     },
     server: {
       port: Number(process.env.PORT) || 5173,

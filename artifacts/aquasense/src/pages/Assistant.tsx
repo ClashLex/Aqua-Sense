@@ -239,11 +239,14 @@ export function Assistant() {
 
         {messages.length === 0 && configured && (
           <div className="max-w-xl mx-auto pt-10 space-y-5">
-            <div className="space-y-1">
-              <h1 className="text-lg font-semibold">Water quality assistant</h1>
-              <p className="text-xs text-[var(--fg-muted)]">
+            <div className="space-y-2">
+              <h1 className="text-xl font-normal">Water quality assistant</h1>
+              <p className="text-sm text-[var(--fg-muted)]">
                 Live telemetry from {stations.length} stations is attached to every message.
               </p>
+              <blockquote className="border-l-2 border-[var(--accent)] pl-3 py-0.5 text-xs italic text-[var(--fg-muted)]">
+                “This is hardcoded since it&apos;s a demo website.”
+              </blockquote>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {STARTER_PROMPTS.map((prompt) => (
