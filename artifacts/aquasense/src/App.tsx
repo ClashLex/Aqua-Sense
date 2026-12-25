@@ -2,8 +2,6 @@ import { lazy, Suspense, useEffect, type CSSProperties } from "react";
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import { GlassScene } from "liquidui/react";
-import { Toaster } from "@/components/ui/toaster";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import { Dashboard } from "./pages/Dashboard";
@@ -134,7 +132,7 @@ const isStandaloneHtml =
 
 function App() {
   return (
-    <TooltipProvider delayDuration={200}>
+    <>
       <ThemeProvider>
         <SensorDataProvider>
           <WouterRouter
@@ -145,9 +143,8 @@ function App() {
           </WouterRouter>
         </SensorDataProvider>
       </ThemeProvider>
-      <Toaster />
       <Sounds />
-    </TooltipProvider>
+    </>
   );
 }
 

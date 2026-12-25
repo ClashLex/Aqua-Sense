@@ -9,41 +9,10 @@ export interface ChatMessage {
 export interface StreamCallbacks {
   onToken: (token: string) => void;
   onDone: () => void;
-  onError: (error: Error) => void;
-}
-
-const CUSTOM_KEY_STORAGE = "aquasense-custom-api-key";
-
-export function getCustomApiKey(): string {
-  try {
-    return localStorage.getItem(CUSTOM_KEY_STORAGE) || "";
-  } catch {
-    return "";
-  }
-}
-
-export function setCustomApiKey(key: string) {
-  try {
-    if (key) {
-      localStorage.setItem(CUSTOM_KEY_STORAGE, key);
-    } else {
-      localStorage.removeItem(CUSTOM_KEY_STORAGE);
-    }
-  } catch {
-    // ignore
-  }
+  onError?: (error: Error) => void;
 }
 
 export const DEMO_QUOTE = "“This is hardcoded since it's a demo website.”";
-
-export function isAIConfigured(): boolean {
-  return true;
-}
-
-/** Always ready in demo mode with hardcoded telemetry-aware answers. */
-export async function ensureAIBackendChecked(): Promise<boolean> {
-  return true;
-}
 
 export function getAIModel(): string {
   return "hardcoded-demo";
@@ -51,12 +20,6 @@ export function getAIModel(): string {
 
 export function getAIProvider(): string {
   return "AquaSense Demo";
-}
-
-/** True when an error means the user should (re)configure an API key. */
-export function isKeySetupError(message: string): boolean {
-  if (/api key|not configured|not available|unauthorized/i.test(message)) return true;
-  return /API error (401|403|404|500)/.test(message);
 }
 
 // ─── Hardcoded demo response engine ──────────────────────────────────────────
